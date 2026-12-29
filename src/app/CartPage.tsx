@@ -1,6 +1,6 @@
 "use client";
 
-import { cartPriceLabels, summarizeCart, type CartProduct } from "@/domain/cart";
+import { cartPriceLabels, normalizeCartQuantity, summarizeCart, type CartProduct } from "@/domain/cart";
 import { formatKrw } from "@/domain/settlement";
 import { ProductImage } from "./ProductImage";
 import styles from "./page.module.css";
@@ -45,7 +45,11 @@ export function CartPage({ blocked = false, account = false, products, lines, on
                   }}
                   onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
                   : <input type="number" min="1" step="1" value={quantity}
-                      onChange={event => onQuantityChange(product.id, Number(event.target.value))} />}
+                      onFocus={event => event.currentTarget.select()}
+                      onChange={event => {
+                        const next = normalizeCartQuantity(event.currentTarget.valueAsNumber);
+                        if (next !== null && Number.isSafeInteger(next)) onQuantityChange(product.id, next);
+                      }} />}
               </label>
               <button type="button" disabled={blocked} onClick={() => onQuantityChange(product.id, quantity + 1)} aria-label={`${product.productName} 수량 늘리기`}>+</button>
             </div>
