@@ -234,7 +234,7 @@ export function RestaurantBrowser({ selectedRestaurant, selectedRestaurantMenuId
   if (!detail) {
     return <section className={styles.browser}>
       <div className={styles.restaurantEmpty} role="alert">
-        <strong>공개된 음식점 identity를 찾을 수 없습니다.</strong>
+        <strong>공개된 음식점을 찾을 수 없습니다.</strong>
         <span>목록에서 다시 선택하거나, 관리자 검토가 완료된 공개 식당인지 확인하세요.</span>
         <button type="button" onClick={() => onSelectRestaurant(null)}>음식점 목록으로</button>
       </div>
@@ -302,7 +302,7 @@ export function RestaurantBrowser({ selectedRestaurant, selectedRestaurantMenuId
       </div>}
       {detail.menus.length === 0 && <div className={styles.restaurantEmpty} role="status">
         <strong>등록된 메뉴가 아직 없습니다.</strong>
-        <span>식당 정보는 확인됐지만 메뉴 identity와 가격 관측이 공개된 상태는 아닙니다.</span>
+        <span>메뉴와 가격이 확인되면 여기에 표시됩니다.</span>
       </div>}
       {detail.menus.length > 0 && visibleMenuGroups.length === 0 && <div className={styles.restaurantEmpty} role="status">
         <strong>조건에 맞는 메뉴가 없습니다.</strong>
@@ -315,10 +315,10 @@ export function RestaurantBrowser({ selectedRestaurant, selectedRestaurantMenuId
           return <article key={menu.id} className={styles.restaurantMenuCard}>
             <header>
               <div>
-                {restaurantMenuNameLooksLikeOption(menu.name) && options.length === 0 && <span className={styles.restaurantMenuOptionBadge}>추가 옵션 후보 · 부모 연결 대기</span>}
+                {operationsWorkspace && restaurantMenuNameLooksLikeOption(menu.name) && options.length === 0 && <span className={styles.restaurantMenuOptionBadge}>추가 옵션 후보 · 부모 연결 대기</span>}
                 <small>{menu.categoryLabel ?? "메뉴"} · {menu.servingLabel}</small>
                 <h3>{menu.name}</h3>
-                <code title="Fitness Nutrition exact link key">catalog_product_id {menu.catalogProductId}</code>
+                {operationsWorkspace && <code title="Fitness Nutrition exact link key">catalog_product_id {menu.catalogProductId}</code>}
                 <RestaurantFulfillmentBadges modes={detail.restaurant.fulfillmentModes} menuContext />
               </div>
               <div className={styles.restaurantMenuLatest}>
@@ -334,17 +334,17 @@ export function RestaurantBrowser({ selectedRestaurant, selectedRestaurantMenuId
               <span>관측 <b>{summary.observationCount}건</b></span>
             </div>}
 
-            <div className={styles.restaurantMenuActions}>
-              <button
+            {(operationsWorkspace || menu.officialUrl) && <div className={styles.restaurantMenuActions}>
+              {operationsWorkspace && <button
                 type="button"
                 className={styles.nutritionInfoButton}
                 onClick={(event) => {
                   nutritionTriggerRef.current = event.currentTarget;
                   setNutritionMenu({ brand: detail.restaurant.brand, menu });
                 }}
-              >Nutrition DB 영양성분</button>
+              >Nutrition DB 영양성분</button>}
               {menu.officialUrl && <a href={menu.officialUrl} target="_blank" rel="noreferrer">공식 메뉴 보기</a>}
-            </div>
+            </div>}
 
             <details className={styles.restaurantPriceHistory}>
               <summary>가격 관측 이력 {menu.observations.length}건</summary>
@@ -355,13 +355,13 @@ export function RestaurantBrowser({ selectedRestaurant, selectedRestaurantMenuId
                   .map((observation) => <article key={observation.id}>
                     <span><strong>{observation.locationLabel ?? "지점 미상"}</strong><small>{formatObservedAt(observation.observedAt)} · {sourceTypeLabel(observation.sourceType)}</small></span>
                     <b>{formatKrw(observation.unitPriceKrw)}</b>
-                    {observation.receiptReference && <small>영수증 {observation.receiptReference.receiptId} · 항목 {observation.receiptReference.receiptItemId}</small>}
+                    {operationsWorkspace && observation.receiptReference && <small>영수증 {observation.receiptReference.receiptId} · 항목 {observation.receiptReference.receiptItemId}</small>}
                   </article>)}</div>}
             </details>
             {options.length > 0 && <section className={styles.restaurantMenuOptions} aria-label={menu.name + " 추가 옵션"}>
               <div className={styles.restaurantMenuOptionsHeading}>
                 <strong>추가 옵션</strong>
-                <span>정확한 메뉴 ID 관계</span>
+                {operationsWorkspace && <span>정확한 메뉴 ID 관계</span>}
               </div>
               <ul className={styles.restaurantMenuOptionList}>
                 {options.map(({ menu: option, link }) => {
@@ -369,8 +369,8 @@ export function RestaurantBrowser({ selectedRestaurant, selectedRestaurantMenuId
                   return <li key={option.id}>
                     <div>
                       <strong>{option.name}</strong>
-                      <small>{link.source === "automatic" ? "자동 인식 · 같은 영수증의 유일한 기본 메뉴" : "관리자 수동 연결"}</small>
-                      <code>catalog_product_id {option.catalogProductId}</code>
+                      {operationsWorkspace && <small>{link.source === "automatic" ? "자동 인식 · 같은 영수증의 유일한 기본 메뉴" : "관리자 수동 연결"}</small>}
+                      {operationsWorkspace && <code>catalog_product_id {option.catalogProductId}</code>}
                     </div>
                     <b>{optionLatest ? formatKrw(optionLatest.unitPriceKrw) : "기록 없음"}</b>
                   </li>;
@@ -396,17 +396,17 @@ export function RestaurantBrowser({ selectedRestaurant, selectedRestaurantMenuId
       {detail.restaurant.officialSiteUrl && <a className={styles.restaurantOfficialLink} href={detail.restaurant.officialSiteUrl} target="_blank" rel="noreferrer">공식 사이트 확인 ↗</a>}
       <div className={styles.restaurantDataNotice}>
         <strong>공개 데이터 범위</strong>
-        <span>식당·메뉴 identity는 검토된 공개 데이터만 표시합니다. 메뉴명만으로 Nutrition DB나 다른 상품을 자동 연결하지 않고, 정확한 catalog_product_id를 사용합니다.</span>
+        <span>검토된 식당과 메뉴만 표시합니다. 가격은 지점과 기록 날짜에 따라 다를 수 있습니다.</span>
       </div>
     </section>}
 
     {detailTab === "locations" && <section id="restaurant-panel-locations" role="tabpanel" aria-labelledby="restaurant-tab-locations" className={styles.restaurantLocations}>
-      <div className={styles.sectionHeading}><div><p className={styles.kicker}>VERIFIED SOURCES</p><h2>확인된 지점·출처</h2><p className={styles.restaurantSectionHint}>지점명과 source identity를 분리해 보관합니다.</p></div></div>
-      {detail.locations.length === 0 && <div className={styles.restaurantEmpty} role="status"><strong>확인된 지점이 없습니다.</strong><span>식당 identity는 공개됐지만 지점 출처가 아직 연결되지 않았습니다.</span></div>}
+      <div className={styles.sectionHeading}><div><p className={styles.kicker}>VERIFIED SOURCES</p><h2>확인된 지점·출처</h2></div></div>
+      {detail.locations.length === 0 && <div className={styles.restaurantEmpty} role="status"><strong>확인된 지점이 없습니다.</strong><span>지점 정보와 출처가 확인되면 여기에 표시됩니다.</span></div>}
       {detail.locations.length > 0 && <div className={styles.restaurantLocationGrid}>
         {detail.locations.map((location) => <article key={location.id}>
           <strong>{location.locationLabel ?? detail.restaurant.brand}</strong>
-          <small>{location.sourceLabel} · {location.sourceRestaurantCode}</small>
+          <small>{location.sourceLabel}{operationsWorkspace && " · " + location.sourceRestaurantCode}</small>
           {location.sourceUrl && <a href={location.sourceUrl} target="_blank" rel="noreferrer">출처 보기 ↗</a>}
         </article>)}
       </div>}

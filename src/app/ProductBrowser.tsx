@@ -1,6 +1,7 @@
 "use client";
 import { Icon } from "@/components/Icon";
 import { FavoriteButton } from "@/features/soma/ShoppingControls";
+import { operationsWorkspace } from "@/lib/supabase/client";
 import { PxPriceRows } from "@/features/product-browser/PxPriceRows";
 import { useSomaOffers } from "@/features/product-browser/use-soma-offers";
 
@@ -329,7 +330,9 @@ export function ProductBrowser({ groups, query, setQuery, category, setCategory,
     <div className={styles.productImportEntry}>
       <div className={styles.productImportCopy}>
         <strong>인터넷 주문 상품 등록</strong>
-        <span>쿠팡·iHerb 주문 상세 캡처를 로컬에서 읽고 표준 상품 후보를 확인할 수 있습니다.</span>
+        <span>{operationsWorkspace
+          ? "쿠팡·iHerb 주문 상세 캡처를 로컬에서 읽고 표준 상품 후보를 확인할 수 있습니다."
+          : "쿠팡·iHerb 주문 상세 화면에서 상품과 금액을 기기 안에서 읽습니다."}</span>
       </div>
       <div className={styles.catalogUtilityActions}>
         <button type="button" onClick={onOpenOrderCapture}>주문 캡처 등록</button>
@@ -439,7 +442,7 @@ export function ProductBrowser({ groups, query, setQuery, category, setCategory,
               </div>
               <FavoriteButton product={cartProductFromGroup(entry.standard.items[0])} />
           </StandardProductCard>
-        : <article className={styles.productCard} key={entry.group.id}><div className={styles.productVisual} data-testid="product-image-slot"><ProductImage item={entry.group.latest.item} category={entry.group.category} imageUrl={entry.group.officialProduct?.imageUrl} /></div><div className={styles.productInfo}><h2>{entry.group.officialProduct?.officialName ?? entry.group.productName}</h2><StoreInfo sellerCount={distinctSellerCount(entry.group.observations)} onOpen={() => setStoreListTarget({ title: `${entry.group.productName} 판매처`, rows: latestSellerRows(entry.group.observations) })} /><RecordedPriceBlock group={entry.group} /><div className={styles.productActions}><button className={styles.trendButton} aria-label={`${entry.group.productName} 가격 이력 보기`} onClick={() => onTrend(entry.group)}>{entry.group.latest.storeProductId ? "가격·영양 보기" : "가격 이력"}</button><button aria-label={`${entry.group.productName} 장바구니에 담기`} onClick={() => onAdd(cartProductFromGroup(entry.group))}>+ 담기</button></div><FavoriteButton product={cartProductFromGroup(entry.group)} /></div></article>)}
+        : <article className={styles.productCard} key={entry.group.id}><div className={styles.productVisual} data-testid="product-image-slot"><ProductImage item={entry.group.latest.item} category={entry.group.category} imageUrl={entry.group.officialProduct?.imageUrl} /></div><div className={styles.productInfo}><h2>{entry.group.officialProduct?.officialName ?? entry.group.productName}</h2><StoreInfo sellerCount={distinctSellerCount(entry.group.observations)} onOpen={() => setStoreListTarget({ title: `${entry.group.productName} 판매처`, rows: latestSellerRows(entry.group.observations) })} /><RecordedPriceBlock group={entry.group} /><div className={styles.productActions}><button className={styles.trendButton} aria-label={`${entry.group.productName} 가격 이력 보기`} onClick={() => onTrend(entry.group)}>{operationsWorkspace && entry.group.latest.storeProductId ? "가격·영양 보기" : "가격 이력"}</button><button aria-label={`${entry.group.productName} 장바구니에 담기`} onClick={() => onAdd(cartProductFromGroup(entry.group))}>+ 담기</button></div><FavoriteButton product={cartProductFromGroup(entry.group)} /></div></article>)}
       {catalogOnlyProducts.map((product) => {
         const latestPurchase = catalogPurchases?.rows.find((row) => row.catalog_product_id === product.catalog_product_id);
         const payment = latestPurchase?.item_net_price_krw
