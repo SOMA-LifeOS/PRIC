@@ -2,11 +2,20 @@
 
 This additive inbox implements [information-record.v1](../../contracts/information-record.v1.md). It accepts PriceTrace-owned payable offerings and observations that do not fit the existing retail or restaurant input contracts. The application exposes **내 정보** in desktop navigation and **상품·서비스 정보 보관함** above the product browser on mobile and desktop.
 
-Users can create product, menu, place, service, raw-material, property or other offering records, add typed custom fields and source notes, import reviewed JSON files, inspect all source text and fields, change local review metadata and export the original JSON. Optional external references identify another application's record without copying its payload. The existing signed-in PriceTrace account owns every remote row; imported producer data never supplies an authentication principal.
+Users can create product, menu, place, service, raw-material, property or other offering records, add typed custom fields and source notes, import reviewed JSON files, inspect all source text and fields, change local review metadata and export the original JSON. Optional external references identify another application's record without copying its payload. The receiving session owns each private row. Imported producer data never supplies an authentication principal.
+
+## Public PRIC and SOMA
+
+The default build authenticates with SOMA. Only the dedicated operations build uses the historical PriceTrace account. Both paths preserve the submitted JSON text and require an explicit review step. Selecting a record for private preservation does not publish a price.
+
+- `src/repositories/soma-inbox.repository.ts` loads private `observation` records from `soma-pric/v1/records/list`. The key is `info-v1:<record_id>` and must match the original record. The body contains `version: 1`, `payloadText` as a string, and `state` of `pending`, `reviewed` or `archived`. A migrated PARSE review item may also include `origin: "parse-review"`.
+- `records/save` requires the SOMA session, installation, explicit `pric-private-v1` consent and a matching base revision. An identical canonical source is skipped. Changing the source for an existing ID, importing a different record with the same recorded timestamp or receiving a revision conflict stops the write.
+- SOMA requests cap the UTF-8 serialized body at 100 KiB, including JSON escaping and metadata. Oversized content stays with the sender. The larger parser limit below applies to local validation and the operations database.
+- Unverified PARSE entries stay private and pending for review. A state change preserves both the original payload and its origin.
 
 ## Source and ownership boundaries
 
-- `pricetrace_information_inbox` is private review storage. It does not create catalog products, verified identities, published prices, receipt lines, payments, nutrition or health facts.
+- The inbox is private review storage. It does not create catalog products, verified identities, published prices, receipt lines, payments, nutrition or health facts.
 - Original JSON text is immutable. Exact decimal strings, arbitrary JSON numeric tokens, empty strings, false and JSON null survive reload/export. The parsed JavaScript projection is only for validation and display labels; it must never be serialized over the original text.
 - Canonicalization sorts object keys, preserves array order and raw numeric token spelling, and normalizes JSON string escaping. Key order and insignificant whitespace are ignored for duplicate detection. `1`, `1.0`, and `1e0` remain distinct numeric representations.
 - Duplicate object member names are rejected at every nesting depth before parsing can hide earlier values. Decoded names are compared (`a` and `\u0061` collide); the same key in separate objects is valid.
@@ -18,13 +27,13 @@ Users can create product, menu, place, service, raw-material, property or other 
 
 ## Android delivery
 
-`npm run android:debug` builds a Capacitor static export, synchronizes Android assets, and produces `android/app/build/outputs/apk/debug/app-debug.apk`. A checkout must have the existing public Supabase URL/publishable-key build configuration before this command; a successful build without those values cannot sign in. Never embed service-role credentials.
+`npm run android:debug` builds a Capacitor static export, synchronizes Android assets, and produces `android/app/build/outputs/apk/debug/app-debug.apk`. The default SOMA build needs no project keys. Never embed service-role credentials.
 
 Android export uses `InformationExportPlugin` and the system document picker. It writes the unchanged UTF-8 payload to the user-selected document, reports cancellation or write failure, and keeps browser downloads as the web fallback. The pending payload lives in app-private cache while the picker is open; only its temporary filename enters saved Activity state, avoiding Android's Binder transaction limit. Pending files are removed after completion or cancellation. The plugin adds no storage permission and does not perform network requests.
 
 On 2026-11-06, emulator `emulator-5584` exercised the actual APK's export control and Android Save/Back controls. The saved 1,331-byte JSON matched the original SHA-256 `443cad059a9a4a13fe84c90fce53e3507107ca51716828efa238eaa81523796b`; cancellation appeared in the UI without an export-success message, and temporary files were cleared. The WebView test intercepted nonlocal network requests with fixtures, so this proves native file handoff rather than hosted authentication or ingestion. The physical device was not installed or changed.
 
-## Database and API
+## Operations workspace database and API
 
 Migration: `supabase/migrations/20261106122747_pricetrace_information_inbox.sql`.
 
