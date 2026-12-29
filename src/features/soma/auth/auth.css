@@ -256,6 +256,8 @@
 .soma-account-page .auth-icon { flex-shrink: 0; }
 .soma-account-page .auth-scroll { scrollbar-color: var(--stroke) var(--surface); }
 .soma-account-page .auth-control input { caret-color: var(--accent); }
+.soma-account-page .auth-control input:focus-visible { outline: none !important; }
+.soma-account-page .auth-product { color: var(--accent); font-weight: 700; }
 .soma-account-page .auth-heading h1 { text-wrap: balance; }
 .soma-account-page .auth-content { animation: soma-reveal 240ms cubic-bezier(.16,1,.3,1); }
 @keyframes soma-reveal { from { transform: translateY(7px); opacity:.8; filter:blur(1px) } }

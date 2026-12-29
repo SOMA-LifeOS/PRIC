@@ -7,10 +7,12 @@ import { theme } from "./auth/authTheme";
 import { SomaAuthScreen } from "./auth/SomaAuthScreen";
 import { SomaAccount } from "./auth/SomaAccount";
 
+export type AccountNotice = { role: "status" | "alert"; text: string };
+
 export function AccountDialog({ member, close, notify, children }: {
   member: Profile | null;
   close: () => void;
-  notify: (message: string) => void;
+  notify: (notice: AccountNotice) => void;
   children?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -31,9 +33,9 @@ export function AccountDialog({ member, close, notify, children }: {
     setLoggingOut(true);
     try {
       await api.logout(all);
-      notify(all ? "모든 기기에서 로그아웃했습니다." : "이 기기에서 로그아웃했습니다.");
+      notify({ role: "status", text: all ? "모든 기기에서 로그아웃했습니다." : "이 기기에서 로그아웃했습니다." });
     } catch {
-      notify("이 기기에서 로그아웃했습니다. 네트워크 연결 후 다른 기기의 로그아웃 상태를 확인하세요.");
+      notify({ role: "alert", text: "이 기기에서는 로그아웃했습니다. 서버에서 로그아웃 여부를 확인하지 못했습니다." });
     }
   }
 

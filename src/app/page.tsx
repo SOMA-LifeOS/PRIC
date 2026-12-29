@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { operationsWorkspace } from "@/lib/supabase/client";
 import { profile, serverProfile, subscribe, verifySession } from "@/features/soma/native";
 import type { Profile } from "@/features/soma/model";
-import { AccountDialog } from "@/features/soma/AccountDialog";
+import { AccountDialog, type AccountNotice } from "@/features/soma/AccountDialog";
 import { buildAppNavigationUrl, readAppNavigationUrl, type AppPage } from "@/domain/app-navigation";
 import { cartProductFromGroup, cartProductFromOfficialListing, summarizeCart, type CartProduct } from "@/domain/cart";
 import { groupProductObservations, martTagFor, type MartType, type ProductCategory, type ProductGroup, type ProductObservationListing, type ProductSort } from "@/domain/product-browser";
@@ -89,14 +89,14 @@ function receiptObservationCandidate(
 
 export default function Home() {
   const member = useSyncExternalStore(subscribe, profile, serverProfile);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<AccountNotice | null>(null);
   useEffect(() => {
     if (!member) return;
-    setNotice("");
+    setNotice(null);
     const verify = () => {
       if (document.visibilityState === "visible") {
         void verifySession().catch(() => {
-          if (!profile()) setNotice("로그인이 만료됐습니다. 다시 로그인하세요.");
+          if (!profile()) setNotice({ role: "alert", text: "로그인이 만료됐습니다. 다시 로그인하세요." });
         });
       }
     };
@@ -110,8 +110,8 @@ export default function Home() {
 
 function Workspace({ member, notice, notify }: {
   member: Profile | null;
-  notice: string;
-  notify: (message: string) => void;
+  notice: AccountNotice | null;
+  notify: (notice: AccountNotice | null) => void;
 }) {
   const [page, setPage] = useState<AppPage>("home");
   const [selectedMarket, setSelectedMarket] = useState<string | null>(null);
@@ -321,7 +321,7 @@ function Workspace({ member, notice, notify }: {
     <a className={styles.skipLink} href="#main-content">본문으로 건너뛰기</a>
     <header className={styles.header}>
       <div className={styles.headerInner}>
-        <button className={styles.logo} onClick={() => navigate("home")} aria-label="가격 추적기 홈"><span className={styles.brandMark} aria-hidden="true"><i /><i /><i /></span>PriceTrace<span className={styles.brandPeriod}>.</span></button>
+        <button className={styles.logo} onClick={() => navigate("home")} aria-label="가격 추적기 홈"><span className={styles.brandMark} aria-hidden="true"><i /><i /><i /></span>{operationsWorkspace ? "PriceTrace" : "PRIC"}<span className={styles.brandPeriod}>.</span></button>
       <nav className={styles.nav} aria-label="주요 메뉴"><div className={styles.navInner}>
         <button className={page === "home" ? styles.navActive : ""} aria-current={page === "home" ? "page" : undefined} onClick={() => navigate("home")}>홈</button>
         <button className={page === "restaurants" ? styles.navActive : ""} aria-current={page === "restaurants" ? "page" : undefined} onClick={() => navigate("restaurants")}>음식점</button>
@@ -344,8 +344,10 @@ function Workspace({ member, notice, notify }: {
 
     <main className={styles.main} id="main-content" tabIndex={-1}>
       {member && <ShoppingStatus shopping={shopping} />}
-      {notice && <p className={styles.dataNotice} role="status">{notice}
-        <button type="button" onClick={() => notify("")}>닫기</button></p>}
+      {notice && <div className={styles.accountNotice} role={notice.role}>
+        <span>{notice.text}</span>
+        <button type="button" onClick={() => notify(null)}>닫기</button>
+      </div>}
       {page === "products" && purchasedProductError && <p className={styles.error} role="alert">내 구매 상품을 불러오지 못했습니다. 앱을 다시 활성화하면 재시도합니다.</p>}
       {page === "products" && publicPriceError && <p className={styles.error} role="alert">{publicPriceError} 앱을 다시 활성화하면 재시도합니다.</p>}
       {page === "home" && <><CarePlaces compact onOpen={() => navigate("care-places")} onRequireAuth={() => setAuthOpen(true)} authRevision={authRevision} /><ObservationHome groups={publicProductGroups} receiptCount={receipts.length} cart={{ count: cartGroups.length, quantity: cartQuantityTotal }} onProducts={() => openProducts()} onRestaurants={() => navigate("restaurants")} onMarkets={() => navigate("markets")} onCart={() => navigate("cart")} onTrend={setTrendGroup} /></>}
@@ -366,7 +368,7 @@ function Workspace({ member, notice, notify }: {
       {operationsWorkspace && ["products", "markets", "restaurants"].includes(page) && <IdentityConnectionsPanel />}
     </main>
 
-    <footer className={styles.footer}><strong>PriceTrace.</strong><span>출처가 있는 가격, 근거가 있는 비교.</span><a href="https://www.figma.com/community/file/1166831539721848736" target="_blank" rel="noreferrer">Icons by 480 Design · CC BY 4.0</a></footer>
+    <footer className={styles.footer}><strong>{operationsWorkspace ? "PriceTrace." : "PRIC."}</strong><span>출처가 있는 가격, 근거가 있는 비교.</span><a href="https://www.figma.com/community/file/1166831539721848736" target="_blank" rel="noreferrer">Icons by 480 Design · CC BY 4.0</a></footer>
     {page !== "cart" && <FloatingCartButton quantity={cartQuantityTotal} onOpen={() => navigate("cart")} />}
     <nav className={`${styles.mobileNav} ${styles.brandHallMobileNav}`} aria-label="모바일 주요 메뉴">
       <button className={page === "home" ? styles.mobileNavActive : ""} aria-current={page === "home" ? "page" : undefined} onClick={() => navigate("home")}><Icon name="home" size={22} />홈</button>
