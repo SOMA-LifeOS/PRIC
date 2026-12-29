@@ -1,5 +1,7 @@
 "use client";
 import { Icon } from "@/components/Icon";
+import { PxPriceRows } from "@/features/product-browser/PxPriceRows";
+import { useSomaOffers } from "@/features/product-browser/use-soma-offers";
 
 import { useId, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { cartProductFromGroup, cartProductFromOfficialListing, type CartProduct } from "@/domain/cart";
@@ -142,7 +144,7 @@ function OfficialLinkedStandardCard({
 export function ProductBrowser({ groups, query, setQuery, category, setCategory, martType, setMartType, selectedStore, setSelectedStore, sort, setSort, authRevision, selectedStoreProductId, selectedCatalogProductId, onClearIdentity, onAdd, onTrend, onOpenStore, onOpenOrderCapture, onOpenInformationInbox }: {
   groups: ProductGroup[]; query: string; setQuery: (value: string) => void; category: ProductCategory; setCategory: (value: ProductCategory) => void; martType: MartType; setMartType: (value: MartType) => void; selectedStore: string; setSelectedStore: (value: string) => void; sort: ProductSort; setSort: (value: ProductSort) => void; authRevision: number; selectedStoreProductId: string | null; selectedCatalogProductId: string | null; onClearIdentity: () => void; onAdd: (product: CartProduct) => void; onTrend: (group: ProductGroup) => void; onOpenStore: (store: string) => void; onOpenOrderCapture: () => void; onOpenInformationInbox: () => void;
 }) {
-  const { linkedByStandardProduct, standaloneListings } = useMemo(
+  const { linkedByStandardProduct, standaloneListings: bundledListings } = useMemo(
     () => partitionOfficialChannelListingsByStandardProduct(publicPxCatalog.listings),
     [],
   );
@@ -202,6 +204,14 @@ export function ProductBrowser({ groups, query, setQuery, category, setCategory,
     sort,
   }), [category, martType, query, selectedStore, sort, productGroups]);
   const officialListingsEligible = officialListingsAreEligible(martType, selectedStore);
+  const priceSearch = useSomaOffers(officialListingsEligible && category === "전체"
+    && catalogView !== "standard" && !selectedStoreProductId && !selectedCatalogProductId ? query : "");
+  const standaloneListings = useMemo(() => {
+    if (!priceSearch.offers.length) return bundledListings;
+    // Suppress an older copy only on the exact official channel ID.
+    const liveIds = new Set(priceSearch.offers.filter(row => row.priceKrw != null).map(row => row.sourceProductId));
+    return bundledListings.filter(listing => !liveIds.has(listing.id));
+  }, [bundledListings, priceSearch.offers]);
 
   const linkedStandardSummaries = useMemo<OfficialLinkedStandardSummary[]>(
     () => selectLinkedStandardSummaries({ linkedByStandardProduct, standardNames, standardCategories, standardBrands, standardImages }),
@@ -267,8 +277,8 @@ export function ProductBrowser({ groups, query, setQuery, category, setCategory,
   const showStandaloneOfficialListings = catalogView !== "standard"
     && officialListingsEligible
     && standaloneOfficialListingCount > 0;
-  const officialProductDisplayCount = standaloneListings.length + linkedByStandardProduct.size;
-  const resultCount = gridEntries.length
+  const officialProductDisplayCount = bundledListings.length + linkedByStandardProduct.size;
+  const resultCount = gridEntries.length + priceSearch.offers.length
     + (showStandaloneOfficialListings ? standaloneOfficialListingCount : 0)
     + catalogOnlyProducts.length;
   const changeCatalogView = (nextView: CatalogView) => {
@@ -311,6 +321,8 @@ export function ProductBrowser({ groups, query, setQuery, category, setCategory,
         />
       </label>
     </div>
+
+    <PxPriceRows search={priceSearch} onAdd={onAdd} />
 
     <div className={styles.productImportEntry}>
       <div className={styles.productImportCopy}>
@@ -444,7 +456,7 @@ export function ProductBrowser({ groups, query, setQuery, category, setCategory,
         </StandardProductCard>;
       })}
     </div>
-    {resultCount === 0 && !hasOwnerProducts && !(showOfficialOnly && !officialListingsEligible) && <div className={styles.noResult}><strong>조건에 맞는 상품이 없습니다.</strong></div>}
+    {resultCount === 0 && !priceSearch.loading && !hasOwnerProducts && !(showOfficialOnly && !officialListingsEligible) && <div className={styles.noResult}><strong>조건에 맞는 상품이 없습니다.</strong></div>}
 
     {showStandaloneOfficialListings && <PxOfficialProductBrowser catalog={publicPxCatalog} listings={standaloneListings} query={query} category={category} onAdd={(listing) => onAdd(cartProductFromOfficialListing(listing))} />}
     {showOfficialOnly && !officialListingsEligible && <div className={styles.noResult}><strong>{selectedStore !== "all" ? "공식 상품은 특정 지점의 판매·재고로 확인할 수 없습니다." : "일반 마트 조건에 해당하는 공식 상품 컬렉션이 없습니다."}</strong><p>판매처 유형을 전체 또는 PX로 선택하고, 판매 마트는 전체 마트로 두세요.</p></div>}

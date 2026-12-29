@@ -3,6 +3,7 @@
 /* Remote brand logos are external URLs; preserve their source without a Next image proxy. */
 /* eslint-disable @next/next/no-img-element */
 import { useState } from "react";
+import { operationsWorkspace } from "@/lib/supabase/client";
 import { type Brand, type BrandMatch } from "@/domain/brand-hierarchy";
 import { useBrandHall } from "@/features/brand-hall/use-brand-hall";
 import styles from "./BrandHall.module.css";
@@ -46,7 +47,7 @@ export function BrandHall({ selectedBrandId, onSelect }: {
               {children.length ? <ul className={styles.brandList}>{children.map((brand) => <li key={brand.id}>{brandLink(brand)}</li>)}</ul>
                 : <p className={styles.muted}>등록된 하위 브랜드가 없습니다.</p>}
             </section>
-            <section aria-labelledby="brand-products-title"><h3 id="brand-products-title">직접 연결 상품 <span>{directProducts.length}</span></h3>
+            {operationsWorkspace && <section aria-labelledby="brand-products-title"><h3 id="brand-products-title">직접 연결 상품 <span>{directProducts.length}</span></h3>
               <p className={styles.muted}>이 브랜드에 직접 연결된 공개 판매 규격입니다. 하위 브랜드의 상품은 해당 브랜드에서 확인하세요.</p>
               {directProducts.length ? <ul className={styles.productList}>{directProducts.map((product) => <li key={product.id}>
                 <button className={styles.productLink} aria-expanded={openProductId === product.id}
@@ -62,7 +63,7 @@ export function BrandHall({ selectedBrandId, onSelect }: {
                     <dt>표준 상품 ID</dt><dd>{product.standardProductId}</dd></dl>
                 </div>}
               </li>)}</ul> : <p>직접 연결된 공개 상품이 없습니다.</p>}
-            </section>
+            </section>}
           </div>
           : <>
             <label className={styles.search}><span>브랜드 검색</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="브랜드명 또는 별칭" autoComplete="off" /></label>

@@ -1,5 +1,6 @@
 "use client";
 import { Icon } from "@/components/Icon";
+import { operationsWorkspace } from "@/lib/supabase/client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -149,13 +150,13 @@ export function RestaurantBrowser({ selectedRestaurant, selectedRestaurantMenuId
         </label>
       </div>
 
-      <RestaurantScopeSwitch privateView={false} onChange={setPrivateView} />
+      {operationsWorkspace && <RestaurantScopeSwitch privateView={false} onChange={setPrivateView} />}
       <div className={styles.restaurantBoundaryNotice}>
         <Icon name="receipt" size={18} />
         <span>메뉴 가격은 관측 당시의 기록입니다. 음식점을 선택해 지점, 관측일과 출처를 함께 확인하세요.</span>
       </div>
 
-      <MyPendingMerchantCandidates />
+      {operationsWorkspace && <MyPendingMerchantCandidates />}
 
       {configured && !loading && !error && entries.length > 0 && <div className={styles.restaurantDirectorySummary} aria-live="polite">
         <span><b>{entries.length}</b>개 식당</span>
@@ -175,8 +176,7 @@ export function RestaurantBrowser({ selectedRestaurant, selectedRestaurantMenuId
       </div>}
 
       {!configured && <div className={styles.restaurantEmpty} role="status">
-        <strong>공개 음식점 DB 연결이 필요합니다.</strong>
-        <span>PriceTrace Supabase 공개 설정이 연결되면 검증된 음식점과 메뉴 가격 기록을 표시합니다.</span>
+        <strong>지금은 음식점 목록을 불러올 수 없습니다.</strong>
       </div>}
       {configured && loading && <p className={styles.emptyState} role="status">음식점 목록을 불러오는 중입니다.</p>}
       {configured && !loading && error && <div className={styles.restaurantError} role="alert">
@@ -211,8 +211,7 @@ export function RestaurantBrowser({ selectedRestaurant, selectedRestaurantMenuId
 
   if (!configured) {
     return <section className={styles.browser}><div className={styles.restaurantEmpty} role="status">
-      <strong>공개 음식점 DB 연결이 필요합니다.</strong>
-      <span>PriceTrace Supabase 공개 설정을 연결한 뒤 이 음식점의 메뉴 기록을 확인하세요.</span>
+      <strong>지금은 음식점 상세 정보를 불러올 수 없습니다.</strong>
       <button type="button" onClick={() => onSelectRestaurant(null)}>음식점 목록으로</button>
     </div></section>;
   }

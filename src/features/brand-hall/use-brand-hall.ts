@@ -16,16 +16,12 @@ export function useBrandHall(query: string, selectedBrandId: string | null) {
   const [revision, setRevision] = useState(0);
   const repository = useMemo(() => {
     const client = getSupabaseBrowserClient();
-    return client ? new PublicBrandRepository(client) : null;
+    return new PublicBrandRepository(client);
   }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError("");
-    if (!repository) {
-      setError("브랜드 서비스 연결이 설정되지 않았습니다."); setLoading(false);
-      return () => controller.abort();
-    }
     void Promise.all([repository.search("", controller.signal), repository.loadProducts(controller.signal)])
       .then(([nextBrands, nextProducts]) => {
         if (controller.signal.aborted) return;

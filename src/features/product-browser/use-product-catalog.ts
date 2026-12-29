@@ -40,7 +40,7 @@ export function useProductCatalog(authRevision: number) {
     let ownerId: string | null | undefined;
     setState((previous) => ({ ...previous, status: "loading" }));
     if (!client) {
-      setState((previous) => ({ ...previous, authRevision, catalog: previous.publicCatalog, status: "error" }));
+      setState((previous) => ({ ...previous, authRevision, catalog: previous.publicCatalog, status: "ready" }));
       return () => controller.abort();
     }
 
