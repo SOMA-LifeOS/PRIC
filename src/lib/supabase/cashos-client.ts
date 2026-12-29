@@ -1,5 +1,6 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { operationsWorkspace } from "./client";
 
 let cashOsBrowserClient: SupabaseClient | undefined;
 
@@ -11,6 +12,7 @@ let cashOsBrowserClient: SupabaseClient | undefined;
  * the administrator submits a direct-link registration.
  */
 export function getCashOsSupabaseBrowserClient() {
+  if (!operationsWorkspace) return null;
   const url = process.env.NEXT_PUBLIC_CASHOS_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_CASHOS_SUPABASE_PUBLISHABLE_KEY
     ?? process.env.NEXT_PUBLIC_CASHOS_SUPABASE_ANON_KEY;

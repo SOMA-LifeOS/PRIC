@@ -756,3 +756,14 @@
   .cartSummary span:last-of-type { display: grid; gap: 2px; }
   .cartSummary strong { margin: 0; }
 }
+
+.somaLogin {
+  color: var(--pric-mint);
+  background: var(--pric-tint);
+  font-size: .875rem;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+}
+.somaLogin:hover { background: #d2f0e2; }

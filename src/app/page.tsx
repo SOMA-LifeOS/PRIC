@@ -3,7 +3,11 @@
 import dynamic from "next/dynamic";
 import { Icon } from "@/components/Icon";
 import { ObservationHome } from "@/features/observation-instrument/ObservationHome";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { operationsWorkspace } from "@/lib/supabase/client";
+import { profile, serverProfile, subscribe, verifySession } from "@/features/soma/native";
+import type { Profile } from "@/features/soma/model";
+import { AccountDialog } from "@/features/soma/AccountDialog";
 import { buildAppNavigationUrl, readAppNavigationUrl, type AppPage } from "@/domain/app-navigation";
 import { cartProductFromGroup, cartProductFromOfficialListing, summarizeCart, type CartProduct } from "@/domain/cart";
 import { groupProductObservations, martTagFor, type MartType, type ProductCategory, type ProductGroup, type ProductObservationListing, type ProductSort } from "@/domain/product-browser";
@@ -83,6 +87,31 @@ function receiptObservationCandidate(
 }
 
 export default function Home() {
+  const member = useSyncExternalStore(subscribe, profile, serverProfile);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!member) return;
+    setNotice("");
+    const verify = () => {
+      if (document.visibilityState === "visible") {
+        void verifySession().catch(() => {
+          if (!profile()) setNotice("로그인이 만료됐습니다. 다시 로그인하세요.");
+        });
+      }
+    };
+    document.addEventListener("visibilitychange", verify);
+    return () => document.removeEventListener("visibilitychange", verify);
+  }, [member]);
+
+  // Remove transient selections and private views before switching accounts.
+  return <Workspace key={member?.nonce ?? "guest"} member={member} notice={notice} notify={setNotice} />;
+}
+
+function Workspace({ member, notice, notify }: {
+  member: Profile | null;
+  notice: string;
+  notify: (message: string) => void;
+}) {
   const [page, setPage] = useState<AppPage>("home");
   const [selectedMarket, setSelectedMarket] = useState<string | null>(null);
   const [selectedRestaurant, setSelectedRestaurant] = useState<string | null>(null);
@@ -174,7 +203,7 @@ export default function Home() {
   }, [authenticatedObservations, publicPriceObservations]);
   const productGroups = useMemo(() => groupProductObservations(observationListings), [observationListings]);
   // Candidate discovery belongs to the authorized admin page, never public renders.
-  const adminPageActive = page === "admin" && isAdmin;
+  const adminPageActive = operationsWorkspace && page === "admin" && isAdmin;
   const approvalCandidates = useMemo(
     () => adminPageActive ? observationListings.filter(row => row.catalogNamespace !== "public-price").map(receiptObservationCandidate) : [],
     [adminPageActive, observationListings],
@@ -303,11 +332,19 @@ export default function Home() {
         <button className={page === "information-inbox" ? styles.navActive : ""} aria-current={page === "information-inbox" ? "page" : undefined} onClick={() => navigate("information-inbox")}>내 정보</button>
         {isAdmin && <button className={page === "admin" ? styles.navActive : ""} aria-current={page === "admin" ? "page" : undefined} onClick={() => navigate("admin")}>관리자</button>}
       </div></nav>
-        <div className={`${styles.account} ${page === "brands" || page === "admin" ? styles.brandHallAccount : ""}`}>{isAdmin && <button className={styles.adminShortcut} onClick={() => navigate("admin")}>관리자</button>}<AuthPanel onChange={handleAuthChange} onOpen={() => setAuthOpen(true)} /></div>
+        <div className={`${styles.account} ${page === "brands" || page === "admin" ? styles.brandHallAccount : ""}`}>
+          {operationsWorkspace ? <>
+            {isAdmin && <button className={styles.adminShortcut} onClick={() => navigate("admin")}>관리자</button>}
+            <AuthPanel onChange={handleAuthChange} onOpen={() => setAuthOpen(true)} />
+          </> : <button type="button" className={styles.somaLogin} onClick={() => setAuthOpen(true)}
+            aria-haspopup="dialog">{member ? "SOMA 계정 관리" : "SOMA 로그인"}</button>}
+        </div>
       </div>
     </header>
 
     <main className={styles.main} id="main-content" tabIndex={-1}>
+      {notice && <p className={styles.dataNotice} role="status">{notice}
+        <button type="button" onClick={() => notify("")}>닫기</button></p>}
       {page === "products" && purchasedProductError && <p className={styles.error} role="alert">내 구매 상품을 불러오지 못했습니다. 앱을 다시 활성화하면 재시도합니다.</p>}
       {page === "products" && publicPriceError && <p className={styles.error} role="alert">{publicPriceError} 앱을 다시 활성화하면 재시도합니다.</p>}
       {page === "home" && <><CarePlaces compact onOpen={() => navigate("care-places")} onRequireAuth={() => setAuthOpen(true)} authRevision={authRevision} /><ObservationHome groups={publicProductGroups} receiptCount={receipts.length} cart={{ count: cartGroups.length, quantity: cartQuantityTotal }} onProducts={() => openProducts()} onRestaurants={() => navigate("restaurants")} onMarkets={() => navigate("markets")} onCart={() => navigate("cart")} onTrend={setTrendGroup} /></>}
@@ -334,7 +371,9 @@ export default function Home() {
       <button className={page === "markets" ? styles.mobileNavActive : ""} aria-current={page === "markets" ? "page" : undefined} onClick={() => navigate("markets")}><Icon name="store" size={22} />판매처 기록</button>
     </nav>
 
-    {authOpen && <AuthPanel onChange={handleAuthChange} modal onClose={() => setAuthOpen(false)} />}
+    {authOpen && (operationsWorkspace
+      ? <AuthPanel onChange={handleAuthChange} modal onClose={() => setAuthOpen(false)} />
+      : <AccountDialog member={member} close={() => setAuthOpen(false)} notify={notify} />)}
     {trendGroup && <PriceTrendModal group={trendGroup} onClose={() => setTrendGroup(null)} onOpenStore={(store) => { setTrendGroup(null); navigate("markets", { selectedMarket: store }); }} />}
     {cartProductToAdd && <CartQuantityModal product={cartProductToAdd} value={cartQuantity} error={cartQuantityError} onChange={(value) => { setCartQuantity(value); setCartQuantityError(""); }} onClose={() => setCartProductToAdd(null)} onConfirm={confirmAddToCart} />}
     {cartNotice && <CartNoticeModal productName={cartNotice.productName} quantity={cartNotice.quantity} onClose={() => setCartNotice(null)} onGoCart={() => { setCartNotice(null); navigate("cart"); }} />}

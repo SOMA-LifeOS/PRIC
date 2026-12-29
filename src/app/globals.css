@@ -20,6 +20,8 @@
   --brand-hover: #1d4f32;
   --image-paper: #f6f7f5;
   --overlay: #19251e66;
+  --pric-mint: #08705a;
+  --pric-tint: #e4f6ee;
 }
 * { box-sizing: border-box; }
 html { scrollbar-gutter: stable; scrollbar-color: #a9b8ae var(--bg); }
