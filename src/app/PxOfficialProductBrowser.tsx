@@ -10,6 +10,8 @@ import {
 } from "@/domain/public-official-channel-catalog";
 import type { ProductCategory } from "@/domain/product-browser";
 import { formatKrw } from "@/domain/settlement";
+import { cartProductFromOfficialListing } from "@/domain/cart";
+import { FavoriteButton } from "@/features/soma/ShoppingControls";
 import styles from "./page.module.css";
 
 const PAGE_SIZE = 48;
@@ -113,6 +115,7 @@ export function PxOfficialProductBrowser({
             <span>{formatObservedAt(listing.officialPrice.observedAt)} 관측</span>
           </div>
           <div className={styles.productActions}><button type="button" aria-label={`${listing.sourceNameRaw} 장바구니에 담기`} onClick={() => onAdd(listing)}>+ 담기</button></div>
+          <FavoriteButton product={cartProductFromOfficialListing(listing)} />
         </div>
       </article>)}
     </div>

@@ -20,7 +20,8 @@ import { useAuthenticatedProductObservations } from "@/features/product-browser/
 import { usePublicPriceObservations } from "@/features/product-browser/use-public-price-observations";
 import { PublicOfficialChannelCatalogRepository } from "@/repositories/public-official-channel-catalog.repository";
 import { PxProductNameReviewRepository } from "@/repositories/px-product-name-review.repository";
-import { useCartStore } from "@/stores/cart.store";
+import { useShopping } from "@/features/soma/use-shopping";
+import { AccountShopping, FavoriteList, ShoppingContext, ShoppingStatus } from "@/features/soma/ShoppingControls";
 import { AuthPanel } from "./AuthPanel";
 import { IdentityConnectionsPanel } from "./IdentityConnectionsPanel";
 import { CartNoticeModal, CartQuantityModal } from "./CartModals";
@@ -132,13 +133,6 @@ function Workspace({ member, notice, notify }: {
   const [cartQuantity, setCartQuantity] = useState("1");
   const [cartQuantityError, setCartQuantityError] = useState("");
   const [cartNotice, setCartNotice] = useState<{ productName: string; quantity: number } | null>(null);
-  const lines = useCartStore((state) => state.lines);
-  const hydrated = useCartStore((state) => state.hydrated);
-  const hydrateCart = useCartStore((state) => state.hydrate);
-  const addCart = useCartStore((state) => state.add);
-  const updateCartQuantity = useCartStore((state) => state.setQuantity);
-  const removeCart = useCartStore((state) => state.remove);
-  const clearCart = useCartStore((state) => state.clear);
   const { isAdmin, loading: adminLoading } = useAdminAccess(authRevision);
   const handleAuthChange = useCallback(() => setAuthRevision((revision) => revision + 1), []);
   const navigate = useCallback((
@@ -213,7 +207,8 @@ function Workspace({ member, notice, notify }: {
     ...publicOfficialCatalog.listings.map(cartProductFromOfficialListing),
   ], [productGroups]);
 
-  useEffect(() => { if (!hydrated) hydrateCart(); }, [hydrateCart, hydrated]);
+  const shopping = useShopping(member, cartProducts);
+  const { lines, catalog } = shopping;
   useEffect(() => {
     const syncFromUrl = (closeTransientUi: boolean) => {
       const navigation = readAppNavigationUrl(window.location.href);
@@ -248,7 +243,7 @@ function Workspace({ member, notice, notify }: {
       navigate("home", { replace: true });
     }
   }, [adminLoading, isAdmin, navigate, page]);
-  const cartSummary = useMemo(() => summarizeCart(cartProducts, lines), [cartProducts, lines]);
+  const cartSummary = useMemo(() => summarizeCart(catalog, lines), [catalog, lines]);
   const cartGroups = cartSummary.items;
   const cartQuantityTotal = cartSummary.totalQuantity;
   const officialCandidates = useMemo(() => (adminPageActive ? productGroups : []).map((group) => {
@@ -300,14 +295,18 @@ function Workspace({ member, notice, notify }: {
     setCartQuantityError("");
   }
 
-  function confirmAddToCart() {
+  async function confirmAddToCart() {
     if (!cartProductToAdd) return;
     const quantity = Number(cartQuantity);
-    if (!Number.isInteger(quantity) || quantity < 1) {
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger((lines[cartProductToAdd.id] ?? 0) + quantity)) {
       setCartQuantityError("1개 이상의 정수를 입력하세요.");
       return;
     }
-    addCart(cartProductToAdd.id, quantity);
+    const error = await shopping.add(cartProductToAdd, quantity);
+    if (error) {
+      setCartQuantityError(error);
+      return;
+    }
     setCartNotice({ productName: cartProductToAdd.productName, quantity });
     setCartProductToAdd(null);
   }
@@ -317,7 +316,8 @@ function Workspace({ member, notice, notify }: {
     navigate("products");
   }
 
-  return <div className={styles.shell}>
+  return <ShoppingContext.Provider value={operationsWorkspace ? null : { shopping, signedIn: !!member, signIn: () => setAuthOpen(true) }}>
+    <div className={styles.shell}>
     <a className={styles.skipLink} href="#main-content">본문으로 건너뛰기</a>
     <header className={styles.header}>
       <div className={styles.headerInner}>
@@ -343,6 +343,7 @@ function Workspace({ member, notice, notify }: {
     </header>
 
     <main className={styles.main} id="main-content" tabIndex={-1}>
+      {member && <ShoppingStatus shopping={shopping} />}
       {notice && <p className={styles.dataNotice} role="status">{notice}
         <button type="button" onClick={() => notify("")}>닫기</button></p>}
       {page === "products" && purchasedProductError && <p className={styles.error} role="alert">내 구매 상품을 불러오지 못했습니다. 앱을 다시 활성화하면 재시도합니다.</p>}
@@ -355,7 +356,12 @@ function Workspace({ member, notice, notify }: {
       {page === "information-inbox" && <InformationInboxPage key={authRevision} authRevision={authRevision} onRequireAuth={() => setAuthOpen(true)} />}
       {page === "brands" && <BrandHall selectedBrandId={selectedBrandId} onSelect={(id) => navigate("brands", { selectedBrandId: id })} />}
       {page === "markets" && <MarketBrowser receipts={receipts} observations={observationListings} selectedStore={selectedMarket} selectedStoreId={selectedStoreId} onSelectStore={(store) => navigate("markets", { selectedMarket: store, replace: true })} onSelectStoreId={() => navigate("markets", { replace: true })} onOpenTrend={setTrendGroup} />}
-      {page === "cart" && <CartPage products={cartProducts} lines={lines} onQuantityChange={updateCartQuantity} onRemove={removeCart} onClear={clearCart} onBrowse={() => navigate("products")} />}
+      {page === "cart" && !shopping.loading && <>
+        <CartPage products={catalog} lines={lines} onQuantityChange={shopping.setQuantity}
+          onRemove={id => shopping.setQuantity(id, 0)} onClear={shopping.clear} onBrowse={() => navigate("products")}
+          blocked={shopping.blocked} account={!!member} />
+        {member && <FavoriteList shopping={shopping} add={openCartModal} />}
+      </>}
       {adminPageActive && <AdminPage candidates={officialCandidates} approvalCandidates={approvalCandidates} receipts={receipts} />}
       {operationsWorkspace && ["products", "markets", "restaurants"].includes(page) && <IdentityConnectionsPanel />}
     </main>
@@ -373,11 +379,13 @@ function Workspace({ member, notice, notify }: {
 
     {authOpen && (operationsWorkspace
       ? <AuthPanel onChange={handleAuthChange} modal onClose={() => setAuthOpen(false)} />
-      : <AccountDialog member={member} close={() => setAuthOpen(false)} notify={notify} />)}
+      : <AccountDialog member={member} close={() => setAuthOpen(false)} notify={notify}>
+          <AccountShopping shopping={shopping} openCart={() => { setAuthOpen(false); navigate("cart"); }} />
+        </AccountDialog>)}
     {trendGroup && <PriceTrendModal group={trendGroup} onClose={() => setTrendGroup(null)} onOpenStore={(store) => { setTrendGroup(null); navigate("markets", { selectedMarket: store }); }} />}
-    {cartProductToAdd && <CartQuantityModal product={cartProductToAdd} value={cartQuantity} error={cartQuantityError} onChange={(value) => { setCartQuantity(value); setCartQuantityError(""); }} onClose={() => setCartProductToAdd(null)} onConfirm={confirmAddToCart} />}
+    {cartProductToAdd && <CartQuantityModal account={!!member} blocked={shopping.blocked} saving={shopping.busy} product={cartProductToAdd} value={cartQuantity} error={cartQuantityError} onChange={(value) => { setCartQuantity(value); setCartQuantityError(""); }} onClose={() => setCartProductToAdd(null)} onConfirm={confirmAddToCart} />}
     {cartNotice && <CartNoticeModal productName={cartNotice.productName} quantity={cartNotice.quantity} onClose={() => setCartNotice(null)} onGoCart={() => { setCartNotice(null); navigate("cart"); }} />}
-  </div>;
+  </div></ShoppingContext.Provider>;
 }
 
 function FloatingCartButton({ quantity, onOpen }: { quantity: number; onOpen: () => void }) {

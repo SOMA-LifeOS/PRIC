@@ -1,5 +1,6 @@
 import type { CartProduct } from "@/domain/cart";
 import { formatKrw } from "@/domain/settlement";
+import { FavoriteButton } from "@/features/soma/ShoppingControls";
 import { offerProduct } from "@/repositories/soma-catalog.repository";
 import type { useSomaOffers } from "./use-soma-offers";
 import styles from "./px-price-rows.module.css";
@@ -29,7 +30,10 @@ export function PxPriceRows({ search, onAdd }: {
           <strong>{product ? formatKrw(product.priceKrw) : "표시가 미확인"}</strong>
           <time dateTime={offer.observedAt}>{date} 관측</time>
         </div>
-        {product && <button type="button" aria-label={offer.name + " 장바구니에 담기"} onClick={() => onAdd(product)}>담기</button>}
+        {product && <div className={styles.actions}>
+          <FavoriteButton product={product} />
+          <button type="button" aria-label={offer.name + " 장바구니에 담기"} onClick={() => onAdd(product)}>담기</button>
+        </div>}
       </li>;
     })}</ul>
   </section>;
