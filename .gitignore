@@ -38,6 +38,9 @@ schemas/
 # Keep the executable setup guide for the official-product discovery integration.
 !docs/
 docs/*
+!docs/soma/
+docs/soma/*
+!docs/soma/auth-ui.json
 !docs/OFFICIAL_PRODUCT_DISCOVERY.md
 !docs/Project_Intro.md
 !docs/Project_Detail.md

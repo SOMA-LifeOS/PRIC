@@ -1,0 +1,34 @@
+{
+  "product": "PRIC",
+  "version": "1.1",
+  "spec": "https://github.com/SOMA-LifeOS/SOMA/tree/e4654c38e6b3e4690b77f1d59f46f75fc9d0cb06/design/auth",
+  "implementation": [
+    "src/features/soma/AccountDialog.tsx",
+    "src/features/soma/auth/SomaAuthScreen.tsx",
+    "src/features/soma/auth/SomaAccount.tsx",
+    "src/features/soma/native.ts",
+    "src/features/soma/use-shopping.ts"
+  ],
+  "tests": {
+    "entry": [
+      "e2e-soma/pric.spec.ts"
+    ],
+    "guest": [
+      "e2e-soma/pric.spec.ts"
+    ],
+    "signup": [
+      "e2e-soma/pric.spec.ts"
+    ],
+    "account": [
+      "e2e-soma/pric.spec.ts"
+    ],
+    "isolation": [
+      "e2e-soma/pric.spec.ts",
+      "src/features/soma/native.test.ts"
+    ],
+    "accessibility": [
+      "e2e-soma/pric.spec.ts"
+    ]
+  },
+  "notes": "Public browsing and the local cart remain available without signing in. Copying a cart requires explicit confirmation."
+}
