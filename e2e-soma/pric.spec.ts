@@ -13,7 +13,7 @@ const service = "https://cpdcoomwikycgksnwwdo.supabase.co/functions/v1/soma-pric
 const offer = {
   sourceProductId: "korean-military-px:welfare.mil.kr:shop:p_code:321010",
   name: "검증용 고소한 우유", brand: null, packageLabel: "200 mL × 2",
-  sourceLabel: "PRIC · 국군복지단 PX", priceKrw: 1870, observedAt: "2026-07-30T13:19:20.794Z",
+  sourceLabel: "PRIC · 국군복지단 PX", priceKrw: 1870, observedAt: "2026-07-29T15:05:20.794Z",
 };
 const id = "00000000-0000-4000-8000-000000000012";
 type Row = { key: string; body: Record<string, unknown>; revision: number; deleted: boolean; eventTime: string | null };
@@ -116,6 +116,7 @@ async function findOffer(page: Page) {
   const region = page.getByRole("region", { name: offer.sourceLabel });
   await expect(region.getByText(offer.name)).toBeVisible();
   await expect(region.getByText("1,870원")).toBeVisible();
+  await expect(region.getByText(/2026.*7.*30.*관측/)).toBeVisible();
   return region;
 }
 
@@ -137,11 +138,18 @@ test("public price, SOMA login, restoration, conflict and logout isolation", asy
   await price.getByRole("button", { name: /관심 상품에 저장/ }).click();
   await expect(price.getByRole("button", { name: /관심 상품에서 삭제/ })).toBeEnabled();
   await price.getByRole("button", { name: /장바구니에 담기/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("2026-07-30 관측");
+  await page.getByRole("button", { name: "장바구니 담기 창 닫기" }).click();
+  expect(requests.filter(route => route === "records/save")).toHaveLength(1);
+  await price.getByRole("button", { name: /장바구니에 담기/ }).click();
   await page.getByLabel("추가할 수량").fill("2");
   await page.getByRole("dialog").getByRole("button", { name: "장바구니에 담기" }).click();
   await page.getByRole("button", { name: "장바구니 바로가기" }).click();
   const quantity = page.getByRole("spinbutton", { name: offer.name + " 수량" });
   await expect(quantity).toHaveValue("2");
+  await expect(page.locator('time[datetime="2026-07-30"]').first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "관심 상품", exact: true })).toContainText("2026-07-30 관측");
+  await expect(page.getByText(/현재 판매가는 달라질 수 있습니다/)).toBeVisible();
   await snapshot(page, info, "cart");
   await page.locator("header").getByRole("button", { name: "SOMA 계정 관리" }).first().click();
   await expect(page.getByText("PRIC에 저장한 목록", { exact: true })).toBeVisible();
@@ -240,15 +248,20 @@ test("reviewed private observation preserves the imported source and is never pu
 });
 
 test("LUCA links preserve exact IDs, protect private orders and refuse admin access", async ({ page }) => {
-  const { errors } = await setup(page);
-  await page.goto(entry + "?view=products&catalogProductId=" + id);
-  await expect(page.getByText("공개 표준 상품")).toBeVisible();
+  const { errors, requests } = await setup(page);
+  for (let visit = 0; visit < 2; visit++) {
+    await page.goto(entry + "?view=products&catalogProductId=" + id);
+    await expect(page.getByText("공개 표준 상품")).toBeVisible();
+    await page.getByRole("button", { name: "목록으로" }).click();
+    await expect(page).toHaveURL(entry + "?view=products");
+  }
   for (const [view, key] of [["products", "storeProductId"], ["restaurants", "restaurantMenuId"], ["markets", "storeId"]]) {
     const url = entry + "?view=" + view + "&" + key + "=" + id;
     await page.goto(url);
     await expect(page.getByText(/기존 구매 기록의 소유자 권한/)).toBeVisible();
     await expect(page).toHaveURL(url);
   }
+  expect(requests).not.toContain("records/save");
   await page.goto(entry + "?view=admin");
   await expect(page).toHaveURL(entry);
   await expect(page.getByRole("button", { name: "관리자" })).toHaveCount(0);

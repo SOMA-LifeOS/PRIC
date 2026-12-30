@@ -6,7 +6,7 @@ import { PxPriceRows } from "@/features/product-browser/PxPriceRows";
 import { useSomaOffers } from "@/features/product-browser/use-soma-offers";
 
 import { useId, useMemo, useState, type ComponentProps, type ReactNode } from "react";
-import { cartProductFromGroup, cartProductFromOfficialListing, type CartProduct } from "@/domain/cart";
+import { cartProductFromGroup, cartProductFromOfficialListing, priceObservationDate, type CartProduct } from "@/domain/cart";
 import { productNameWithoutBrand } from "@/domain/brand";
 import {
   distinctSellerCount,
@@ -63,11 +63,12 @@ function StoreInfo({ sellerCount, martTypeLabel, onOpen }: { sellerCount: number
 }
 
 function RecordedPriceBlock({ group }: { group: ProductGroup }) {
+  const observationDay = priceObservationDate(group.latest.observedAt);
   return <div className={styles.listedPrice}>
     <strong>{formatKrw(group.latestPriceKrw)}</strong>
     <small className={styles.observationDate}>
       <span>최근 관측가</span>
-      <time dateTime={group.latest.observedAt}>{group.latest.observedAt.slice(0, 10)}</time>
+      {observationDay ? <time dateTime={observationDay}>{observationDay}</time> : "관측일 미확인"}
     </small>
     {group.latest.catalogNamespace === "public-price" && <small>공개 가격 관측 · {group.observations.length}건</small>}
   </div>;

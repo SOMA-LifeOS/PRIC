@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
+import { priceObservationLabel } from "@/domain/cart";
 import { summarizeSellerPrices } from "@/domain/seller-price-insights";
 import { formatKrw } from "@/domain/settlement";
 import { trapDialogFocus, useDialogLifecycle } from "@/hooks/use-dialog-lifecycle";
@@ -128,7 +129,7 @@ export function StandardProductDetailModal({
             <strong>{bestOffer.sellerLabel}</strong>
             <b>{standard.unitPriceLabel} {formatKrw(bestOffer.latestPriceKrw)}</b>
             <small>판매가 {formatKrw(bestOffer.latestPoint.packagePriceKrw)} · {bestOffer.latestPoint.packageLabel}</small>
-            <small>{bestOffer.latestObservedAt} 관측</small>
+            <small>{priceObservationLabel(bestOffer.latestObservedAt)}</small>
           </div>
         </section>}
 
@@ -154,7 +155,7 @@ export function StandardProductDetailModal({
 
         <div className={styles.standardSecondaryInformation} aria-label="추가 비교 정보">
           {standard.coupangPrice && <details className={styles.standardSecondaryDetails}>
-            <summary><span>쿠팡 가격 비교</span><small>{standard.coupangPrice.observedAt.slice(0, 10)} 관측</small></summary>
+            <summary><span>쿠팡 가격 비교</span><small>{priceObservationLabel(standard.coupangPrice.observedAt)}</small></summary>
             <div className={styles.coupangPriceSection}>
               <div className={styles.coupangOfferGrid}>
                 <article><small>필수 판매 가격 · {standard.coupangPrice.requiredOffer.quantity}개</small><strong>총 {formatKrw(standard.coupangPrice.requiredOffer.listedPriceKrw)}</strong><b>개당 {formatKrw(standard.coupangPrice.requiredOffer.pricePerItemKrw)}</b>{standard.coupangPrice.requiredOffer.unitPriceKrw !== null && standard.coupangPrice.requiredOffer.referenceLabel ? <em>{standard.coupangPrice.requiredOffer.referenceLabel} {formatKrw(standard.coupangPrice.requiredOffer.unitPriceKrw)}</em> : <em>기준 용량 미입력</em>}</article>
@@ -178,7 +179,7 @@ export function StandardProductDetailModal({
                   <div>
                     <strong>{listing.sourceNameRaw}</strong>
                     <small>{listing.vendorNameRaw ?? "업체명 미표시"} · {listing.specificationTextRaw ?? "규격 미표시"}</small>
-                    <small>상품코드 {listing.sourceProductCode} · {listing.officialPrice.observedAt.slice(0, 10)} 관측</small>
+                    <small>상품코드 {listing.sourceProductCode} · {priceObservationLabel(listing.officialPrice.observedAt)}</small>
                   </div>
                   <div>
                     <small>PX 공식 사이트 표시가</small>

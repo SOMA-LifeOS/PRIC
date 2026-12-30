@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { CartProduct } from "@/domain/cart";
+import { priceObservationLabel, type CartProduct } from "@/domain/cart";
 import { formatKrw } from "@/domain/settlement";
 import type { Shopping } from "./use-shopping";
 import styles from "./shopping.module.css";
@@ -65,7 +65,7 @@ export function FavoriteList({ shopping, add }: { shopping: Shopping; add(produc
     {!shopping.favorites.size && !shopping.error && <p>상품 목록에서 관심을 누르면 여기에 저장됩니다.</p>}
     <ul>{[...shopping.favorites.values()].map(product => <li key={product.id}>
       <div><strong>{product.productName}</strong>
-        <span>{product.storeLabel} · {formatKrw(product.priceKrw)} · {product.priceObservedAt.slice(0, 10)} 관측</span>
+        <span>{product.storeLabel} · {formatKrw(product.priceKrw)} · {priceObservationLabel(product.priceObservedAt)}</span>
       </div>
       <div><FavoriteButton product={product} />
         <button type="button" disabled={shopping.blocked} onClick={() => add(product)}

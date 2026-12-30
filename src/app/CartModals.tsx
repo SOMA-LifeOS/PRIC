@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { cartPriceLabels, type CartProduct } from "@/domain/cart";
+import { priceObservationLabel, cartPriceLabels, type CartProduct } from "@/domain/cart";
 import { formatKrw } from "@/domain/settlement";
 import { trapDialogFocus, useDialogLifecycle } from "@/hooks/use-dialog-lifecycle";
 import styles from "./page.module.css";
@@ -10,7 +10,7 @@ export function CartQuantityModal({ account = false, blocked = false, saving = f
   const quantityInputRef = useRef<HTMLInputElement>(null);
   useDialogLifecycle({ onClose, initialFocusRef: quantityInputRef, canCloseOnEscape: () => !saving });
   const priceLabel = cartPriceLabels[product.priceSource];
-  return <div className={styles.modalBackdrop} role="presentation" onMouseDown={(event) => !saving && event.target === event.currentTarget && onClose()}><section className={`${styles.authModal} ${styles.cartModal}`} role="dialog" aria-modal="true" aria-labelledby="cart-quantity-title" onKeyDown={trapDialogFocus}><button type="button" className={styles.closeButton} disabled={saving} onClick={onClose} aria-label="장바구니 담기 창 닫기">×</button><p className={styles.kicker}>ADD TO CART</p><h2 id="cart-quantity-title">몇 개 담을까요?</h2><p><b>{product.productName}</b><br /><small>{product.storeLabel} · {priceLabel} {formatKrw(product.priceKrw)} · {product.priceObservedAt.slice(0, 10)} 관측</small></p>{account && <p>이 상품과 수량은 SOMA 계정에 저장됩니다.</p>}<label className={styles.cartQuantityLabel} htmlFor="cart-quantity">추가할 수량<input ref={quantityInputRef} disabled={saving} id="cart-quantity" type="number" inputMode="numeric" min="1" step="1" value={value} onChange={(event) => onChange(event.target.value)} /></label>{error && <p className={styles.cartModalError} role="alert">{error}</p>}<button type="button" className={styles.submitButton} disabled={blocked} onClick={onConfirm}>{saving ? "목록 확인 중…" : "장바구니에 담기"}</button></section></div>;
+  return <div className={styles.modalBackdrop} role="presentation" onMouseDown={(event) => !saving && event.target === event.currentTarget && onClose()}><section className={`${styles.authModal} ${styles.cartModal}`} role="dialog" aria-modal="true" aria-labelledby="cart-quantity-title" onKeyDown={trapDialogFocus}><button type="button" className={styles.closeButton} disabled={saving} onClick={onClose} aria-label="장바구니 담기 창 닫기">×</button><p className={styles.kicker}>ADD TO CART</p><h2 id="cart-quantity-title">몇 개 담을까요?</h2><p><b>{product.productName}</b><br /><small>{product.storeLabel} · {priceLabel} {formatKrw(product.priceKrw)} · {priceObservationLabel(product.priceObservedAt)}</small></p>{account && <p>이 상품과 수량은 SOMA 계정에 저장됩니다.</p>}<label className={styles.cartQuantityLabel} htmlFor="cart-quantity">추가할 수량<input ref={quantityInputRef} disabled={saving} id="cart-quantity" type="number" inputMode="numeric" min="1" step="1" value={value} onChange={(event) => onChange(event.target.value)} /></label>{error && <p className={styles.cartModalError} role="alert">{error}</p>}<button type="button" className={styles.submitButton} disabled={blocked} onClick={onConfirm}>{saving ? "목록 확인 중…" : "장바구니에 담기"}</button></section></div>;
 }
 
 export function CartNoticeModal({ productName, quantity, onClose, onGoCart }: { productName: string; quantity: number; onClose: () => void; onGoCart: () => void }) {

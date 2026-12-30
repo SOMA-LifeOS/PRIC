@@ -19,6 +19,26 @@ export const cartPriceLabels: Record<CartProduct["priceSource"], string> = {
   "official-channel": "공식 표시가",
 };
 
+// Date-only receipt observations already identify a calendar day. Only project
+// instants that declare their offset, so device timezone never changes the day.
+const seoulDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
+
+export function priceObservationDate(value: string): string | null {
+  const day = value.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const parsedDay = new Date(day);
+  if (!Number.isFinite(parsedDay.getTime()) || !parsedDay.toISOString().startsWith(day)) return null;
+  if (value === day) return day;
+  if (!/T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? seoulDay.format(date) : null;
+}
+
+export function priceObservationLabel(value: string) {
+  const day = priceObservationDate(value);
+  return day ? day + " 관측" : "관측일 미확인";
+}
+
 export type CartSummary = {
   items: CartProduct[];
   quantities: Record<string, number>;

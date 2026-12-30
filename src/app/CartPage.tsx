@@ -1,6 +1,6 @@
 "use client";
 
-import { cartPriceLabels, normalizeCartQuantity, summarizeCart, type CartProduct } from "@/domain/cart";
+import { cartPriceLabels, normalizeCartQuantity, priceObservationDate, summarizeCart, type CartProduct } from "@/domain/cart";
 import { formatKrw } from "@/domain/settlement";
 import { ProductImage } from "./ProductImage";
 import styles from "./page.module.css";
@@ -26,12 +26,12 @@ export function CartPage({ blocked = false, account = false, products, lines, on
         {items.map((product) => {
           const priceLabel = cartPriceLabels[product.priceSource];
           const quantity = quantities[product.id];
-          const observedDate = product.priceObservedAt.slice(0, 10);
+          const observedDate = priceObservationDate(product.priceObservedAt);
           return <article key={product.id}>
             <div className={styles.productVisual}><ProductImage productName={product.productName} sourceProductCode={product.sourceProductCode} category={product.category} imageUrl={product.imageUrl} /></div>
             <div className={styles.cartItemDetails}>
               <h2>{product.productName}</h2>
-              <p>{product.storeLabel} · {formatKrw(product.priceKrw)} · {priceLabel} <time dateTime={observedDate}>({observedDate})</time></p>
+              <p>{product.storeLabel} · {formatKrw(product.priceKrw)} · {priceLabel} {observedDate ? <time dateTime={observedDate}>({observedDate}{product.priceSource === "official-channel" ? " 관측" : ""})</time> : "관측일 미확인"}</p>
               <button type="button" disabled={blocked} className={styles.removeButton} onClick={() => onRemove(product.id)} aria-label={`${product.productName} 장바구니에서 삭제`}>삭제</button>
             </div>
             <div className={styles.quantity}>
