@@ -17,6 +17,7 @@ import type {
 } from "@/domain/private-identity-read";
 import { formatKrw } from "@/domain/settlement";
 import { usePrivateIdentityDetail } from "@/features/private-identity/use-private-identity-detail";
+import { PublicIdentityDetail } from "@/features/product-browser/PublicIdentityDetail";
 import styles from "./page.module.css";
 
 type Props = {
@@ -231,6 +232,9 @@ export function PrivateIdentityDetail({ selector, onBack }: Props) {
     [id, type],
   );
   const { configured, data, loading, error } = usePrivateIdentityDetail(stableSelector);
+  if (!configured) {
+    return <PublicIdentityDetail selector={stableSelector} title={selectorLabel(selector)} onBack={onBack} />;
+  }
 
   return <section className={styles.browser}>
     <div className={styles.privateIdentityTopline}>
@@ -249,10 +253,6 @@ export function PrivateIdentityDetail({ selector, onBack }: Props) {
       </div>
     </div>
 
-    {!configured && <div className={styles.privateIdentityMessage} role="status">
-      <strong>인증된 PriceTrace 조회를 준비할 수 없습니다.</strong>
-      <span>Supabase 공개 설정을 확인하고 로그인한 뒤 다시 여세요.</span>
-    </div>}
     {configured && loading && <p className={styles.emptyState} role="status">인증된 identity 상세를 불러오는 중입니다.</p>}
     {configured && !loading && error && <div className={styles.privateIdentityMessage} role="alert">
       <strong>private identity를 확인하지 못했습니다.</strong>

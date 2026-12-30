@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { InformationInboxRepository, type InformationInboxEntry } from "@/repositories/information-inbox.repository";
+import { SomaInboxRepository, type SomaInboxEntry } from "@/repositories/soma-inbox.repository";
 import type { InformationInboxState } from "@/domain/information-record";
 
-export function useInformationInbox(authRevision: number) {
+export function useInformationInbox(authRevision: number, nonce?: string) {
   const client = getSupabaseBrowserClient();
-  const repository = useMemo(() => client ? new InformationInboxRepository(client) : null, [client]);
+  const repository = useMemo(() => client ? new InformationInboxRepository(client)
+    : nonce ? new SomaInboxRepository(nonce) : null, [client, nonce]);
   const generation = useRef(0);
-  const [entries, setEntries] = useState<InformationInboxEntry[]>([]);
+  const [entries, setEntries] = useState<Array<InformationInboxEntry | SomaInboxEntry>>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -19,7 +21,7 @@ export function useInformationInbox(authRevision: number) {
     const current = generation.current;
     setBusy(true); setError("");
     try {
-      if (!repository) throw new Error("この環境では接続設定がありません。".replace("この環境では接続設定がありません。", "이 환경에는 서버 연결 설정이 없습니다."));
+      if (!repository) return;
       const page = await repository.list(offset);
       if (current !== generation.current) return;
       setEntries(previous => offset ? [...previous, ...page.filter(row => !previous.some(item => item.record_id === row.record_id))] : page);
@@ -45,7 +47,7 @@ export function useInformationInbox(authRevision: number) {
     const current = generation.current;
     setBusy(true); setError(""); setNotice("");
     try {
-      if (!repository) throw new Error("이 환경에는 서버 연결 설정이 없습니다.");
+      if (!repository) throw new Error("내 정보 보관함에 저장하려면 SOMA에 로그인하세요.");
       const result = await repository.importText(text);
       if (current !== generation.current) return false;
       setNotice(result.duplicate ? "이미 보관된 같은 기록입니다. 중복 저장하지 않았습니다." : "내 비공개 보관함에 저장했습니다.");
@@ -58,7 +60,7 @@ export function useInformationInbox(authRevision: number) {
     const current = generation.current;
     setBusy(true); setError("");
     try {
-      if (!repository) throw new Error("이 환경에는 서버 연결 설정이 없습니다.");
+      if (!repository) throw new Error("내 정보 보관함을 사용하려면 SOMA에 로그인하세요.");
       await repository.setState(id, state);
       if (current === generation.current) setEntries(previous => previous.map(row => row.record_id === id ? { ...row, state } : row));
     } catch (failure) { if (current === generation.current) setError(failure instanceof Error ? failure.message : "상태를 변경하지 못했습니다."); }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cartPriceLabels, cartProductFromGroup, cartProductFromOfficialListing, normalizeCartQuantity, summarizeCart } from "./cart";
+import { cartPriceLabels, cartProductFromGroup, cartProductFromOfficialListing, normalizeCartQuantity, priceObservationDate, priceObservationLabel, summarizeCart } from "./cart";
 import type { PublicOfficialChannelListing } from "./public-official-channel-catalog";
 import { groupProductObservations, type ProductObservationListing } from "./product-browser";
 import type { ReceiptItem } from "./types";
@@ -52,6 +52,23 @@ function standardProductGroup() {
 }
 
 describe("cart products", () => {
+  it.each([
+    ["2026-07-29T14:59:59.999Z", "2026-07-29"],
+    ["2026-07-29T15:00:00.000Z", "2026-07-30"],
+    ["2026-07-30T00:05:20.794+09:00", "2026-07-30"],
+    ["2026-12-31T10:00:00-05:00", "2027-01-01"],
+    ["2026-07-30", "2026-07-30"],
+    ["2024-02-29", "2024-02-29"],
+  ])("shows the Seoul price day for %s without shifting date-only records", (value, day) => {
+    expect(priceObservationDate(value)).toBe(day);
+    expect(priceObservationLabel(value)).toBe(day + " 관측");
+  });
+
+  it.each(["", "unknown", "2026-02-29", "2026-01-01T23:00:00"])("does not guess a day from %s", (value) => {
+    expect(priceObservationDate(value)).toBeNull();
+    expect(priceObservationLabel(value)).toBe("관측일 미확인");
+  });
+
   it("converts a standard product card's concrete observation into a receipt-sourced cart product", () => {
     const group = { ...standardProductGroup(), storeLabel: "test store, another seller" };
 

@@ -5,6 +5,7 @@ import { INFORMATION_RECORD_MAX_BYTES, parseInformationRecordText, type Informat
 import { useInformationInbox } from "@/features/information-inbox/use-information-inbox";
 import { exportInformationRecord } from "@/lib/information-export";
 import { InformationPriceProjection } from "@/features/information-inbox/InformationPriceProjection";
+import { operationsWorkspace } from "@/lib/supabase/client";
 import styles from "./InformationInboxPage.module.css";
 
 type DraftField = { id: string; key: string; label: string; type: InformationField["value_type"]; value: string; unit: string };
@@ -21,8 +22,10 @@ function fieldJson(field: DraftField) {
   return `${JSON.stringify(metadata).slice(0, -1)},"value":${value}}`;
 }
 
-export function InformationInboxPage({ authRevision, onRequireAuth }: { authRevision: number; onRequireAuth: () => void }) {
-  const inbox = useInformationInbox(authRevision);
+export function InformationInboxPage({ authRevision, onRequireAuth, nonce }: {
+  authRevision: number; onRequireAuth: () => void; nonce?: string;
+}) {
+  const inbox = useInformationInbox(authRevision, nonce);
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState("service");
   const [sourceText, setSourceText] = useState("");
@@ -39,6 +42,16 @@ export function InformationInboxPage({ authRevision, onRequireAuth }: { authRevi
   const [referenceRelation, setReferenceRelation] = useState("related_to");
   const draftIdentity = useRef<{ id: string; capturedAt: string } | null>(null);
   const detail = inbox.entries.find(row => row.record_id === selected);
+
+  if (!nonce && !operationsWorkspace) {
+    return <section className={styles.page} aria-labelledby="information-title">
+      <header className={styles.heading}>
+        <h1 id="information-title">내 정보 보관함</h1>
+        <p>상품과 서비스의 가격을 출처와 함께 보관하세요. 로그인한 계정에서만 확인할 수 있습니다.</p>
+        <button type="button" onClick={onRequireAuth}>SOMA 로그인</button>
+      </header>
+    </section>;
+  }
 
   function updateField(id: string, patch: Partial<DraftField>) {
     setFields(previous => previous.map(field => field.id === id ? { ...field, ...patch } : field));
@@ -81,8 +94,9 @@ export function InformationInboxPage({ authRevision, onRequireAuth }: { authRevi
   return <section className={styles.page} aria-labelledby="information-title">
     <header className={styles.heading}><h1 id="information-title">내 정보 보관함</h1>
       <p>상품·메뉴·가게·서비스의 관측 정보를 출처와 함께 보관합니다. 내 계정에서만 볼 수 있습니다.</p>
-      <p>개인 결제는 CashOS, 섭취·운동·체중은 Fitness, 건강 상태는 HealthTrace에 기록하고 여기서는 참조로 연결하세요.</p>
-      <button type="button" onClick={onRequireAuth}>로그인 / 계정 확인</button>
+      <p>개인 결제는 LUCA, 섭취·운동·체중은 TERON에 기록하세요. 여기서는 해당 기록의 참조만 연결합니다.</p>
+      {nonce && <p>검토 정보를 포함해 한 건에 100 KiB까지 보관할 수 있습니다. 비밀번호와 인증 정보는 입력하지 마세요.</p>}
+      <button type="button" onClick={onRequireAuth}>{nonce ? "SOMA 계정 관리" : "로그인 / 계정 확인"}</button>
     </header>
     <div className={styles.toolbar}>
       <label className={styles.fileLabel}>정보 파일 가져오기<input type="file" accept="application/json,.json" disabled={inbox.busy} onChange={event => { void readFile(event.target.files?.[0]); event.target.value = ""; }} /></label>
@@ -137,7 +151,9 @@ export function InformationInboxPage({ authRevision, onRequireAuth }: { authRevi
       <div className={styles.actions}><button type="button" disabled={exportBusy} onClick={() => void download(detail.payload_text, detail.record_id)}>{exportBusy ? "파일 내보내는 중…" : "원본 JSON 내보내기"}</button>
         <label>검토 상태<select value={detail.state} disabled={inbox.busy} onChange={event => void inbox.setState(detail.record_id, event.target.value as typeof detail.state)}>{Object.entries(stateLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label></div>
       <details open><summary>출처·항목·참조 원문 전체</summary><pre>{detail.payload_text}</pre></details>
-      <InformationPriceProjection key={`${authRevision}:${detail.record_id}`} entry={detail} />
+      {"origin" in detail && detail.origin === "parse-review" && <p>PARSE에서 가져온 원문입니다. 검토 상태는 공개 게시나 상품 인증에 사용되지 않습니다.</p>}
+      {operationsWorkspace && "content_fingerprint" in detail &&
+        <InformationPriceProjection key={`${authRevision}:${detail.record_id}`} entry={detail} />}
     </section>}
   </section>;
 }

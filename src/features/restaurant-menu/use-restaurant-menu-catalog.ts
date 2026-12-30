@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSupabaseBrowserClient } from "../../lib/supabase/client";
 import { RestaurantMenuRepository } from "../../repositories/restaurant-menu.repository";
+import { PublicRestaurantCatalog } from "../../repositories/soma-catalog.repository";
 import { AuthenticatedRestaurantObservationRepository, attachOwnerRestaurantLatest, attachOwnerRestaurantPrices } from "../../repositories/authenticated-restaurant-observation.repository";
 
 export function useRestaurantMenuCatalog(selectedRestaurant: string | null = null) {
   const client = getSupabaseBrowserClient();
   const repository = useMemo(
-    () => client ? new RestaurantMenuRepository(client) : null,
+    () => client ? new RestaurantMenuRepository(client) : new PublicRestaurantCatalog(),
     [client],
   );
   const [directory, setDirectory] = useState<Awaited<ReturnType<RestaurantMenuRepository["readDirectory"]>> | null>(null);
@@ -42,12 +43,12 @@ export function useRestaurantMenuCatalog(selectedRestaurant: string | null = nul
     setLoading(true);
     setError("");
     void Promise.all([repository.readDirectory({ limit: 200 }),
-      new AuthenticatedRestaurantObservationRepository(client!).load()]).then(([nextDirectory, rows]) => {
+      client ? new AuthenticatedRestaurantObservationRepository(client).load() : []]).then(([nextDirectory, rows]) => {
       if (active) setDirectory(attachOwnerRestaurantLatest(nextDirectory, rows));
     }).catch((reason: unknown) => {
       if (!active) return;
       setDirectory(null);
-      setError(reason instanceof Error ? reason.message : "음식점 메뉴 정보를 불러오지 못했습니다.");
+      setError(client && reason instanceof Error ? reason.message : "지금은 음식점 목록을 불러올 수 없습니다.");
     }).finally(() => {
       if (active) setLoading(false);
     });
@@ -67,12 +68,12 @@ export function useRestaurantMenuCatalog(selectedRestaurant: string | null = nul
     setDetailLoading(true);
     setDetailError("");
     void Promise.all([repository.readDetail(selectedRestaurant),
-      new AuthenticatedRestaurantObservationRepository(client!).load(selectedRestaurant)]).then(([nextDetail, rows]) => {
+      client ? new AuthenticatedRestaurantObservationRepository(client).load(selectedRestaurant) : []]).then(([nextDetail, rows]) => {
       if (active) setDetail(attachOwnerRestaurantPrices(nextDetail, rows));
     }).catch((reason: unknown) => {
       if (!active) return;
       setDetail(null);
-      setDetailError(reason instanceof Error ? reason.message : "음식점 상세 정보를 불러오지 못했습니다.");
+      setDetailError(client && reason instanceof Error ? reason.message : "지금은 음식점 상세 정보를 불러올 수 없습니다.");
     }).finally(() => {
       if (active) setDetailLoading(false);
     });

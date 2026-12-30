@@ -10,6 +10,7 @@ export default defineConfig({
     env: {
       ...process.env,
       NEXT_DIST_DIR: ".next-e2e",
+      NEXT_PUBLIC_PRIC_WORKSPACE: "operations",
       NEXT_PUBLIC_SUPABASE_URL: "https://pricetrace.example.test",
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-price-trace-publishable-key",
       NEXT_PUBLIC_NUTRITION_SUPABASE_URL: "https://nutrition.example.test",

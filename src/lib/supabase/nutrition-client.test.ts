@@ -22,6 +22,7 @@ const orders = [
 ] as const;
 
 function configureProjects() {
+  vi.stubEnv("NEXT_PUBLIC_PRIC_WORKSPACE", "operations");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://pt-project.supabase.co");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "pt-publishable-test-key");
   vi.stubEnv("NEXT_PUBLIC_NUTRITION_SUPABASE_URL", "https://fitness-project.supabase.co");
@@ -29,6 +30,18 @@ function configureProjects() {
   vi.stubEnv("NEXT_PUBLIC_CASHOS_SUPABASE_URL", "https://cashos-project.supabase.co");
   vi.stubEnv("NEXT_PUBLIC_CASHOS_SUPABASE_PUBLISHABLE_KEY", "cashos-publishable-test-key");
 }
+
+test("public PRIC never reuses a configured operator connection", async () => {
+  configureProjects();
+  vi.stubEnv("NEXT_PUBLIC_PRIC_WORKSPACE", "");
+  const { getSupabaseBrowserClient } = await import("./client");
+  const { getCashOsSupabaseBrowserClient } = await import("./cashos-client");
+  const { getNutritionSupabaseBrowserClient, getNutritionSupabasePublicBrowserClient } = await import("./nutrition-client");
+  expect(getSupabaseBrowserClient()).toBeNull();
+  expect(getCashOsSupabaseBrowserClient()).toBeNull();
+  expect(getNutritionSupabaseBrowserClient()).toBeNull();
+  expect(getNutritionSupabasePublicBrowserClient()).toBeNull();
+});
 
 test.each(orders)("isolates projects initialized in order %s, %s, %s", async (first, second, third) => {
   configureProjects();

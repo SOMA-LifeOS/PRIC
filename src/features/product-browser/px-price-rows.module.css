@@ -1,0 +1,17 @@
+.panel { margin-block: 16px 28px; color: var(--ink); }
+.panel h2 { margin: 0; color: var(--pric-mint); font-size: 1.125rem; letter-spacing: -.02em; }
+.panel p, .notice { margin: 4px 0 16px; color: var(--muted); font-size: .875rem; }
+.panel ul { padding: 0; margin: 0; list-style: none; }
+.panel li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 18px; align-items: center; padding: 16px 0; border-top: 1px solid var(--line); }
+.product, .price { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.price { text-align: right; font-variant-numeric: tabular-nums; }
+.actions { display: flex; align-items: center; gap: 6px; }
+.panel span, .panel time { color: var(--muted); font-size: .8125rem; }
+.panel button, .notice button { min-height: 44px; padding: 8px 16px; border-radius: 10px; color: var(--pric-mint); background: var(--pric-tint); font-weight: 700; }
+.panel button:hover, .notice button:hover { background: #d2f0e2; }
+.notice button { margin-left: 8px; }
+@media (max-width: 540px) {
+  .panel li { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; }
+  .product { grid-column: 1 / -1; }
+  .price { text-align: left; }
+}

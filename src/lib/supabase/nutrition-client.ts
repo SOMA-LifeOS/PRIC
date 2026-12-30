@@ -1,5 +1,6 @@
 import { createBrowserClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { operationsWorkspace } from "./client";
 
 let nutritionBrowserClient: SupabaseClient | undefined;
 let nutritionPublicBrowserClient: SupabaseClient | undefined;
@@ -11,6 +12,7 @@ let nutritionPublicBrowserClient: SupabaseClient | undefined;
  * by Nutrition RLS and require the user's Nutrition Supabase session.
  */
 export function getNutritionSupabaseBrowserClient() {
+  if (!operationsWorkspace) return null;
   const url = process.env.NEXT_PUBLIC_NUTRITION_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_NUTRITION_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return null;
@@ -27,6 +29,7 @@ export function getNutritionSupabaseBrowserClient() {
  * pages must not change behavior based on a secondary project's login state.
  */
 export function getNutritionSupabasePublicBrowserClient() {
+  if (!operationsWorkspace) return null;
   const url = process.env.NEXT_PUBLIC_NUTRITION_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_NUTRITION_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return null;

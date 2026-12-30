@@ -237,7 +237,7 @@ export function OrderCapturePage({
     if (!client) {
       setCandidateState((current) => ({
         ...current,
-        [item.id]: { loading: false, error: "Supabase 연결이 없어 표준 상품 후보를 찾을 수 없습니다.", candidates: [] },
+        [item.id]: { loading: false, error: "표준 상품 연결은 검토용 앱에서만 지원합니다. 이 기기에서 주문 내용은 확인할 수 있습니다.", candidates: [] },
       }));
       return;
     }
@@ -310,7 +310,7 @@ export function OrderCapturePage({
     }
     const client = getSupabaseBrowserClient();
     if (!client) {
-      setError("Supabase 연결이 없어 관리자 요청을 보낼 수 없습니다.");
+      setError("관리자 요청은 기존 권한이 있는 검토용 앱에서 보낼 수 있습니다.");
       return;
     }
     clearCandidateSearches();

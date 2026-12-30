@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { mapPublicBrand, PublicBrandRowSchema } from "../domain/brand-hierarchy";
 import type { PublicStandardCatalogV5Row } from "../domain/public-standard-catalog-v5";
 import { ProductCatalogRepository } from "./product-catalog.repository";
+import { readCatalog } from "./soma-pric.repository";
 
 export type BrandProduct = {
   id: string; standardProductId: string; name: string; brandId: string | null;
@@ -29,16 +30,18 @@ export function mapBrandProducts(rows: PublicStandardCatalogV5Row[]): BrandProdu
 }
 
 export class PublicBrandRepository {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(private readonly client: SupabaseClient | null) {}
 
   async search(query: string, signal: AbortSignal) {
     const brands = [];
     const seen = new Set<string>();
-    for (let offset = 0; offset <= 1000000;) {
+    const limit = this.client ? 200 : 100;
+    for (let offset = 0; offset <= (this.client ? 1000000 : 100000);) {
       signal.throwIfAborted();
-      const { data, error } = await this.client.rpc("get_public_brand_catalog_v1", {
-        p_query: query || null, p_limit: 200, p_offset: offset,
-      }).abortSignal(signal);
+      const args = { p_query: query || null, p_limit: limit, p_offset: offset };
+      const { data, error } = this.client
+        ? await this.client.rpc("get_public_brand_catalog_v1", args).abortSignal(signal)
+        : { data: await readCatalog("brands", args, signal), error: null };
       signal.throwIfAborted();
       if (error) throw new Error("브랜드를 불러오지 못했습니다. 잠시 후 다시 시도하세요.");
       const rows = z.array(PublicBrandRowSchema).parse(data);
@@ -47,13 +50,14 @@ export class PublicBrandRepository {
         seen.add(row.brand_id);
         brands.push(mapPublicBrand(row));
       }
-      if (rows.length < 200) return brands;
+      if (rows.length < limit) return brands;
       offset += rows.length;
     }
     throw new Error("브랜드 목록이 조회 범위를 초과했습니다. 검색어를 입력하세요.");
   }
 
   async loadProducts(signal: AbortSignal) {
+    if (!this.client) return [];
     return mapBrandProducts(await new ProductCatalogRepository(this.client).loadHierarchyRows(signal));
   }
 }

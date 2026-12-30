@@ -126,7 +126,7 @@ export function PriceTrendModal({ group, onClose, onOpenStore, onBack }: { group
         </section>
       </>}
 
-      {group.latest.storeProductId && <ReceiptProductNutritionPanel storeProductId={group.latest.storeProductId} />}
+      {client && group.latest.storeProductId && <ReceiptProductNutritionPanel storeProductId={group.latest.storeProductId} />}
       {loading && <p className={styles.trendNote}>저장된 관측을 확인하고 있습니다.</p>}
       {message && <p className={styles.trendNote}>{message}</p>}
 

@@ -1,8 +1,12 @@
 "use client";
 import { Icon } from "@/components/Icon";
+import { FavoriteButton } from "@/features/soma/ShoppingControls";
+import { operationsWorkspace } from "@/lib/supabase/client";
+import { PxPriceRows } from "@/features/product-browser/PxPriceRows";
+import { useSomaOffers } from "@/features/product-browser/use-soma-offers";
 
 import { useId, useMemo, useState, type ComponentProps, type ReactNode } from "react";
-import { cartProductFromGroup, cartProductFromOfficialListing, type CartProduct } from "@/domain/cart";
+import { cartProductFromGroup, cartProductFromOfficialListing, priceObservationDate, type CartProduct } from "@/domain/cart";
 import { productNameWithoutBrand } from "@/domain/brand";
 import {
   distinctSellerCount,
@@ -59,11 +63,12 @@ function StoreInfo({ sellerCount, martTypeLabel, onOpen }: { sellerCount: number
 }
 
 function RecordedPriceBlock({ group }: { group: ProductGroup }) {
+  const observationDay = priceObservationDate(group.latest.observedAt);
   return <div className={styles.listedPrice}>
     <strong>{formatKrw(group.latestPriceKrw)}</strong>
     <small className={styles.observationDate}>
       <span>최근 관측가</span>
-      <time dateTime={group.latest.observedAt}>{group.latest.observedAt.slice(0, 10)}</time>
+      {observationDay ? <time dateTime={observationDay}>{observationDay}</time> : "관측일 미확인"}
     </small>
     {group.latest.catalogNamespace === "public-price" && <small>공개 가격 관측 · {group.observations.length}건</small>}
   </div>;
@@ -135,6 +140,7 @@ function OfficialLinkedStandardCard({
       </div>
       {onOpen && <button type="button" aria-label={`${standard.name} 정보 보기`} onClick={onOpen}>정보 보기</button>}
        {onAdd && <div className={styles.productActions}><button type="button" aria-label={`${standard.name} 장바구니에 담기`} onClick={() => onAdd(lowestListing)}>최저 공식가 담기</button></div>}
+       <FavoriteButton product={cartProductFromOfficialListing(lowestListing)} />
      </div>
    </article>;
 }
@@ -142,7 +148,7 @@ function OfficialLinkedStandardCard({
 export function ProductBrowser({ groups, query, setQuery, category, setCategory, martType, setMartType, selectedStore, setSelectedStore, sort, setSort, authRevision, selectedStoreProductId, selectedCatalogProductId, onClearIdentity, onAdd, onTrend, onOpenStore, onOpenOrderCapture, onOpenInformationInbox }: {
   groups: ProductGroup[]; query: string; setQuery: (value: string) => void; category: ProductCategory; setCategory: (value: ProductCategory) => void; martType: MartType; setMartType: (value: MartType) => void; selectedStore: string; setSelectedStore: (value: string) => void; sort: ProductSort; setSort: (value: ProductSort) => void; authRevision: number; selectedStoreProductId: string | null; selectedCatalogProductId: string | null; onClearIdentity: () => void; onAdd: (product: CartProduct) => void; onTrend: (group: ProductGroup) => void; onOpenStore: (store: string) => void; onOpenOrderCapture: () => void; onOpenInformationInbox: () => void;
 }) {
-  const { linkedByStandardProduct, standaloneListings } = useMemo(
+  const { linkedByStandardProduct, standaloneListings: bundledListings } = useMemo(
     () => partitionOfficialChannelListingsByStandardProduct(publicPxCatalog.listings),
     [],
   );
@@ -202,6 +208,14 @@ export function ProductBrowser({ groups, query, setQuery, category, setCategory,
     sort,
   }), [category, martType, query, selectedStore, sort, productGroups]);
   const officialListingsEligible = officialListingsAreEligible(martType, selectedStore);
+  const priceSearch = useSomaOffers(officialListingsEligible && category === "전체"
+    && catalogView !== "standard" && !selectedStoreProductId && !selectedCatalogProductId ? query : "");
+  const standaloneListings = useMemo(() => {
+    if (!priceSearch.offers.length) return bundledListings;
+    // Suppress an older copy only on the exact official channel ID.
+    const liveIds = new Set(priceSearch.offers.filter(row => row.priceKrw != null).map(row => row.sourceProductId));
+    return bundledListings.filter(listing => !liveIds.has(listing.id));
+  }, [bundledListings, priceSearch.offers]);
 
   const linkedStandardSummaries = useMemo<OfficialLinkedStandardSummary[]>(
     () => selectLinkedStandardSummaries({ linkedByStandardProduct, standardNames, standardCategories, standardBrands, standardImages }),
@@ -267,8 +281,8 @@ export function ProductBrowser({ groups, query, setQuery, category, setCategory,
   const showStandaloneOfficialListings = catalogView !== "standard"
     && officialListingsEligible
     && standaloneOfficialListingCount > 0;
-  const officialProductDisplayCount = standaloneListings.length + linkedByStandardProduct.size;
-  const resultCount = gridEntries.length
+  const officialProductDisplayCount = bundledListings.length + linkedByStandardProduct.size;
+  const resultCount = gridEntries.length + priceSearch.offers.length
     + (showStandaloneOfficialListings ? standaloneOfficialListingCount : 0)
     + catalogOnlyProducts.length;
   const changeCatalogView = (nextView: CatalogView) => {
@@ -312,10 +326,14 @@ export function ProductBrowser({ groups, query, setQuery, category, setCategory,
       </label>
     </div>
 
+    <PxPriceRows search={priceSearch} onAdd={onAdd} />
+
     <div className={styles.productImportEntry}>
       <div className={styles.productImportCopy}>
         <strong>인터넷 주문 상품 등록</strong>
-        <span>쿠팡·iHerb 주문 상세 캡처를 로컬에서 읽고 표준 상품 후보를 확인할 수 있습니다.</span>
+        <span>{operationsWorkspace
+          ? "쿠팡·iHerb 주문 상세 캡처를 로컬에서 읽고 표준 상품 후보를 확인할 수 있습니다."
+          : "쿠팡·iHerb 주문 상세 화면에서 상품과 금액을 기기 안에서 읽습니다."}</span>
       </div>
       <div className={styles.catalogUtilityActions}>
         <button type="button" onClick={onOpenOrderCapture}>주문 캡처 등록</button>
@@ -423,8 +441,9 @@ export function ProductBrowser({ groups, query, setQuery, category, setCategory,
                   category: entry.standard.category,
                 })}>최저 관측가 담기</button>
               </div>
+              <FavoriteButton product={cartProductFromGroup(entry.standard.items[0])} />
           </StandardProductCard>
-        : <article className={styles.productCard} key={entry.group.id}><div className={styles.productVisual} data-testid="product-image-slot"><ProductImage item={entry.group.latest.item} category={entry.group.category} imageUrl={entry.group.officialProduct?.imageUrl} /></div><div className={styles.productInfo}><h2>{entry.group.officialProduct?.officialName ?? entry.group.productName}</h2><StoreInfo sellerCount={distinctSellerCount(entry.group.observations)} onOpen={() => setStoreListTarget({ title: `${entry.group.productName} 판매처`, rows: latestSellerRows(entry.group.observations) })} /><RecordedPriceBlock group={entry.group} /><div className={styles.productActions}><button className={styles.trendButton} aria-label={`${entry.group.productName} 가격 이력 보기`} onClick={() => onTrend(entry.group)}>{entry.group.latest.storeProductId ? "가격·영양 보기" : "가격 이력"}</button><button aria-label={`${entry.group.productName} 장바구니에 담기`} onClick={() => onAdd(cartProductFromGroup(entry.group))}>+ 담기</button></div></div></article>)}
+        : <article className={styles.productCard} key={entry.group.id}><div className={styles.productVisual} data-testid="product-image-slot"><ProductImage item={entry.group.latest.item} category={entry.group.category} imageUrl={entry.group.officialProduct?.imageUrl} /></div><div className={styles.productInfo}><h2>{entry.group.officialProduct?.officialName ?? entry.group.productName}</h2><StoreInfo sellerCount={distinctSellerCount(entry.group.observations)} onOpen={() => setStoreListTarget({ title: `${entry.group.productName} 판매처`, rows: latestSellerRows(entry.group.observations) })} /><RecordedPriceBlock group={entry.group} /><div className={styles.productActions}><button className={styles.trendButton} aria-label={`${entry.group.productName} 가격 이력 보기`} onClick={() => onTrend(entry.group)}>{operationsWorkspace && entry.group.latest.storeProductId ? "가격·영양 보기" : "가격 이력"}</button><button aria-label={`${entry.group.productName} 장바구니에 담기`} onClick={() => onAdd(cartProductFromGroup(entry.group))}>+ 담기</button></div><FavoriteButton product={cartProductFromGroup(entry.group)} /></div></article>)}
       {catalogOnlyProducts.map((product) => {
         const latestPurchase = catalogPurchases?.rows.find((row) => row.catalog_product_id === product.catalog_product_id);
         const payment = latestPurchase?.item_net_price_krw
@@ -444,7 +463,7 @@ export function ProductBrowser({ groups, query, setQuery, category, setCategory,
         </StandardProductCard>;
       })}
     </div>
-    {resultCount === 0 && !hasOwnerProducts && !(showOfficialOnly && !officialListingsEligible) && <div className={styles.noResult}><strong>조건에 맞는 상품이 없습니다.</strong></div>}
+    {resultCount === 0 && !priceSearch.loading && !hasOwnerProducts && !(showOfficialOnly && !officialListingsEligible) && <div className={styles.noResult}><strong>조건에 맞는 상품이 없습니다.</strong></div>}
 
     {showStandaloneOfficialListings && <PxOfficialProductBrowser catalog={publicPxCatalog} listings={standaloneListings} query={query} category={category} onAdd={(listing) => onAdd(cartProductFromOfficialListing(listing))} />}
     {showOfficialOnly && !officialListingsEligible && <div className={styles.noResult}><strong>{selectedStore !== "all" ? "공식 상품은 특정 지점의 판매·재고로 확인할 수 없습니다." : "일반 마트 조건에 해당하는 공식 상품 컬렉션이 없습니다."}</strong><p>판매처 유형을 전체 또는 PX로 선택하고, 판매 마트는 전체 마트로 두세요.</p></div>}

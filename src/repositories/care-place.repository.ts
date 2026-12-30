@@ -1,17 +1,19 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { carePlaceInputSchema, carePlaceSchema, type CarePlaceInput } from "@/domain/care-place";
+import { readCatalog } from "./soma-pric.repository";
 
 export class CarePlaceRepository {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(private readonly client: SupabaseClient | null) {}
   async search(query = "", category?: string, limit = 30) {
-    const { data, error } = await this.client.rpc("search_care_places_v1", {
-      p_query: query.trim(), p_category: category || null, p_limit: limit,
-    });
+    const args = { p_query: query.trim(), p_category: category || null, p_limit: limit };
+    if (!this.client) return z.array(carePlaceSchema).parse(await readCatalog("care-places", args));
+    const { data, error } = await this.client.rpc("search_care_places_v1", args);
     if (error) throw new Error("병원·약국을 불러오지 못했습니다. 잠시 후 다시 시도하세요.");
     return z.array(carePlaceSchema).parse(data);
   }
   async register(requestId: string, input: CarePlaceInput, confirmed: boolean) {
+    if (!this.client) throw new Error("기존 등록 권한을 확인할 수 없습니다.");
     if (!confirmed) throw new Error("공유할 기관 정보를 확인하세요.");
     const { data: auth, error: authError } = await this.client.auth.getUser();
     if (authError || !auth.user) throw new Error("기관 등록에는 로그인이 필요합니다.");

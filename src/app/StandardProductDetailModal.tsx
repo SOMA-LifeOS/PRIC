@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
+import { priceObservationLabel } from "@/domain/cart";
 import { summarizeSellerPrices } from "@/domain/seller-price-insights";
 import { formatKrw } from "@/domain/settlement";
 import { trapDialogFocus, useDialogLifecycle } from "@/hooks/use-dialog-lifecycle";
+import { operationsWorkspace } from "@/lib/supabase/client";
 import type { ManufacturerCatalogProduct } from "@/features/product-browser/use-manufacturer-product-search";
 import { CatalogPurchaseConnection } from "./CatalogPurchaseConnection";
 import { PriceTrendModal } from "./PriceTrendModal";
@@ -107,13 +109,13 @@ export function StandardProductDetailModal({
           <p>{[manufacturerProduct.brand_name, manufacturerProduct.specification, manufacturerProduct.manufacturer_sku].filter(Boolean).join(" · ")}</p>
           <a href={manufacturerProduct.manufacturer_url} target="_blank" rel="noopener noreferrer">제조사 상품 정보</a>
         </section>}
-        {purchaseVariants.length > 1 && <label className={styles.purchaseVariantSelect}>내 구매 기록의 상품 규격
+        {operationsWorkspace && purchaseVariants.length > 1 && <label className={styles.purchaseVariantSelect}>내 구매 기록의 상품 규격
           <select value={selectedCatalogId} onChange={(event) => setSelectedCatalogId(event.target.value)}>
             <option value="">정확 규격 선택</option>
             {purchaseVariants.map((variant) => <option key={variant.id} value={variant.id}>{variant.label}</option>)}
           </select>
         </label>}
-        {purchaseCatalogId && <CatalogPurchaseConnection
+        {operationsWorkspace && purchaseCatalogId && <CatalogPurchaseConnection
           key={`${purchaseCatalogId}:${authRevision}`} catalogProductId={purchaseCatalogId} authRevision={authRevision}
           onChange={onPurchaseConnectionChanged}
         />}
@@ -127,11 +129,11 @@ export function StandardProductDetailModal({
             <strong>{bestOffer.sellerLabel}</strong>
             <b>{standard.unitPriceLabel} {formatKrw(bestOffer.latestPriceKrw)}</b>
             <small>판매가 {formatKrw(bestOffer.latestPoint.packagePriceKrw)} · {bestOffer.latestPoint.packageLabel}</small>
-            <small>{bestOffer.latestObservedAt} 관측</small>
+            <small>{priceObservationLabel(bestOffer.latestObservedAt)}</small>
           </div>
         </section>}
 
-        <div className={styles.nutritionInfoButtonWrap}>
+        {operationsWorkspace && <div className={styles.nutritionInfoButtonWrap}>
           <button
             ref={nutritionButtonRef}
             type="button"
@@ -139,7 +141,7 @@ export function StandardProductDetailModal({
             aria-haspopup="dialog"
             onClick={() => setNutritionOpen(true)}
           >영양 정보 확인</button>
-        </div>
+        </div>}
 
         <section className={styles.standardPriceRecords} aria-labelledby="standard-price-records-title">
           <h3 id="standard-price-records-title">판매 규격별 최근 가격</h3>
@@ -153,7 +155,7 @@ export function StandardProductDetailModal({
 
         <div className={styles.standardSecondaryInformation} aria-label="추가 비교 정보">
           {standard.coupangPrice && <details className={styles.standardSecondaryDetails}>
-            <summary><span>쿠팡 가격 비교</span><small>{standard.coupangPrice.observedAt.slice(0, 10)} 관측</small></summary>
+            <summary><span>쿠팡 가격 비교</span><small>{priceObservationLabel(standard.coupangPrice.observedAt)}</small></summary>
             <div className={styles.coupangPriceSection}>
               <div className={styles.coupangOfferGrid}>
                 <article><small>필수 판매 가격 · {standard.coupangPrice.requiredOffer.quantity}개</small><strong>총 {formatKrw(standard.coupangPrice.requiredOffer.listedPriceKrw)}</strong><b>개당 {formatKrw(standard.coupangPrice.requiredOffer.pricePerItemKrw)}</b>{standard.coupangPrice.requiredOffer.unitPriceKrw !== null && standard.coupangPrice.requiredOffer.referenceLabel ? <em>{standard.coupangPrice.requiredOffer.referenceLabel} {formatKrw(standard.coupangPrice.requiredOffer.unitPriceKrw)}</em> : <em>기준 용량 미입력</em>}</article>
@@ -177,7 +179,7 @@ export function StandardProductDetailModal({
                   <div>
                     <strong>{listing.sourceNameRaw}</strong>
                     <small>{listing.vendorNameRaw ?? "업체명 미표시"} · {listing.specificationTextRaw ?? "규격 미표시"}</small>
-                    <small>상품코드 {listing.sourceProductCode} · {listing.officialPrice.observedAt.slice(0, 10)} 관측</small>
+                    <small>상품코드 {listing.sourceProductCode} · {priceObservationLabel(listing.officialPrice.observedAt)}</small>
                   </div>
                   <div>
                     <small>PX 공식 사이트 표시가</small>

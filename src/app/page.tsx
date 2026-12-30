@@ -3,7 +3,11 @@
 import dynamic from "next/dynamic";
 import { Icon } from "@/components/Icon";
 import { ObservationHome } from "@/features/observation-instrument/ObservationHome";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { operationsWorkspace } from "@/lib/supabase/client";
+import { profile, serverProfile, subscribe, verifySession } from "@/features/soma/native";
+import type { Profile } from "@/features/soma/model";
+import { AccountDialog, type AccountNotice } from "@/features/soma/AccountDialog";
 import { buildAppNavigationUrl, readAppNavigationUrl, type AppPage } from "@/domain/app-navigation";
 import { cartProductFromGroup, cartProductFromOfficialListing, summarizeCart, type CartProduct } from "@/domain/cart";
 import { groupProductObservations, martTagFor, type MartType, type ProductCategory, type ProductGroup, type ProductObservationListing, type ProductSort } from "@/domain/product-browser";
@@ -16,7 +20,8 @@ import { useAuthenticatedProductObservations } from "@/features/product-browser/
 import { usePublicPriceObservations } from "@/features/product-browser/use-public-price-observations";
 import { PublicOfficialChannelCatalogRepository } from "@/repositories/public-official-channel-catalog.repository";
 import { PxProductNameReviewRepository } from "@/repositories/px-product-name-review.repository";
-import { useCartStore } from "@/stores/cart.store";
+import { useShopping } from "@/features/soma/use-shopping";
+import { AccountShopping, FavoriteList, ShoppingContext, ShoppingStatus } from "@/features/soma/ShoppingControls";
 import { AuthPanel } from "./AuthPanel";
 import { IdentityConnectionsPanel } from "./IdentityConnectionsPanel";
 import { CartNoticeModal, CartQuantityModal } from "./CartModals";
@@ -83,6 +88,31 @@ function receiptObservationCandidate(
 }
 
 export default function Home() {
+  const member = useSyncExternalStore(subscribe, profile, serverProfile);
+  const [notice, setNotice] = useState<AccountNotice | null>(null);
+  useEffect(() => {
+    if (!member) return;
+    setNotice(null);
+    const verify = () => {
+      if (document.visibilityState === "visible") {
+        void verifySession().catch(() => {
+          if (!profile()) setNotice({ role: "alert", text: "로그인이 만료됐습니다. 다시 로그인하세요." });
+        });
+      }
+    };
+    document.addEventListener("visibilitychange", verify);
+    return () => document.removeEventListener("visibilitychange", verify);
+  }, [member]);
+
+  // Remove transient selections and private views before switching accounts.
+  return <Workspace key={member?.nonce ?? "guest"} member={member} notice={notice} notify={setNotice} />;
+}
+
+function Workspace({ member, notice, notify }: {
+  member: Profile | null;
+  notice: AccountNotice | null;
+  notify: (notice: AccountNotice | null) => void;
+}) {
   const [page, setPage] = useState<AppPage>("home");
   const [selectedMarket, setSelectedMarket] = useState<string | null>(null);
   const [selectedRestaurant, setSelectedRestaurant] = useState<string | null>(null);
@@ -103,13 +133,6 @@ export default function Home() {
   const [cartQuantity, setCartQuantity] = useState("1");
   const [cartQuantityError, setCartQuantityError] = useState("");
   const [cartNotice, setCartNotice] = useState<{ productName: string; quantity: number } | null>(null);
-  const lines = useCartStore((state) => state.lines);
-  const hydrated = useCartStore((state) => state.hydrated);
-  const hydrateCart = useCartStore((state) => state.hydrate);
-  const addCart = useCartStore((state) => state.add);
-  const updateCartQuantity = useCartStore((state) => state.setQuantity);
-  const removeCart = useCartStore((state) => state.remove);
-  const clearCart = useCartStore((state) => state.clear);
   const { isAdmin, loading: adminLoading } = useAdminAccess(authRevision);
   const handleAuthChange = useCallback(() => setAuthRevision((revision) => revision + 1), []);
   const navigate = useCallback((
@@ -174,7 +197,7 @@ export default function Home() {
   }, [authenticatedObservations, publicPriceObservations]);
   const productGroups = useMemo(() => groupProductObservations(observationListings), [observationListings]);
   // Candidate discovery belongs to the authorized admin page, never public renders.
-  const adminPageActive = page === "admin" && isAdmin;
+  const adminPageActive = operationsWorkspace && page === "admin" && isAdmin;
   const approvalCandidates = useMemo(
     () => adminPageActive ? observationListings.filter(row => row.catalogNamespace !== "public-price").map(receiptObservationCandidate) : [],
     [adminPageActive, observationListings],
@@ -184,7 +207,8 @@ export default function Home() {
     ...publicOfficialCatalog.listings.map(cartProductFromOfficialListing),
   ], [productGroups]);
 
-  useEffect(() => { if (!hydrated) hydrateCart(); }, [hydrateCart, hydrated]);
+  const shopping = useShopping(member, cartProducts);
+  const { lines, catalog } = shopping;
   useEffect(() => {
     const syncFromUrl = (closeTransientUi: boolean) => {
       const navigation = readAppNavigationUrl(window.location.href);
@@ -219,7 +243,7 @@ export default function Home() {
       navigate("home", { replace: true });
     }
   }, [adminLoading, isAdmin, navigate, page]);
-  const cartSummary = useMemo(() => summarizeCart(cartProducts, lines), [cartProducts, lines]);
+  const cartSummary = useMemo(() => summarizeCart(catalog, lines), [catalog, lines]);
   const cartGroups = cartSummary.items;
   const cartQuantityTotal = cartSummary.totalQuantity;
   const officialCandidates = useMemo(() => (adminPageActive ? productGroups : []).map((group) => {
@@ -271,14 +295,18 @@ export default function Home() {
     setCartQuantityError("");
   }
 
-  function confirmAddToCart() {
+  async function confirmAddToCart() {
     if (!cartProductToAdd) return;
     const quantity = Number(cartQuantity);
-    if (!Number.isInteger(quantity) || quantity < 1) {
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger((lines[cartProductToAdd.id] ?? 0) + quantity)) {
       setCartQuantityError("1개 이상의 정수를 입력하세요.");
       return;
     }
-    addCart(cartProductToAdd.id, quantity);
+    const error = await shopping.add(cartProductToAdd, quantity);
+    if (error) {
+      setCartQuantityError(error);
+      return;
+    }
     setCartNotice({ productName: cartProductToAdd.productName, quantity });
     setCartProductToAdd(null);
   }
@@ -288,11 +316,12 @@ export default function Home() {
     navigate("products");
   }
 
-  return <div className={styles.shell}>
+  return <ShoppingContext.Provider value={operationsWorkspace ? null : { shopping, signedIn: !!member, signIn: () => setAuthOpen(true) }}>
+    <div className={styles.shell}>
     <a className={styles.skipLink} href="#main-content">본문으로 건너뛰기</a>
     <header className={styles.header}>
       <div className={styles.headerInner}>
-        <button className={styles.logo} onClick={() => navigate("home")} aria-label="가격 추적기 홈"><span className={styles.brandMark} aria-hidden="true"><i /><i /><i /></span>PriceTrace<span className={styles.brandPeriod}>.</span></button>
+        <button className={styles.logo} onClick={() => navigate("home")} aria-label="가격 추적기 홈"><span className={styles.brandMark} aria-hidden="true"><i /><i /><i /></span>{operationsWorkspace ? "PriceTrace" : "PRIC"}<span className={styles.brandPeriod}>.</span></button>
       <nav className={styles.nav} aria-label="주요 메뉴"><div className={styles.navInner}>
         <button className={page === "home" ? styles.navActive : ""} aria-current={page === "home" ? "page" : undefined} onClick={() => navigate("home")}>홈</button>
         <button className={page === "restaurants" ? styles.navActive : ""} aria-current={page === "restaurants" ? "page" : undefined} onClick={() => navigate("restaurants")}>음식점</button>
@@ -303,11 +332,22 @@ export default function Home() {
         <button className={page === "information-inbox" ? styles.navActive : ""} aria-current={page === "information-inbox" ? "page" : undefined} onClick={() => navigate("information-inbox")}>내 정보</button>
         {isAdmin && <button className={page === "admin" ? styles.navActive : ""} aria-current={page === "admin" ? "page" : undefined} onClick={() => navigate("admin")}>관리자</button>}
       </div></nav>
-        <div className={`${styles.account} ${page === "brands" || page === "admin" ? styles.brandHallAccount : ""}`}>{isAdmin && <button className={styles.adminShortcut} onClick={() => navigate("admin")}>관리자</button>}<AuthPanel onChange={handleAuthChange} onOpen={() => setAuthOpen(true)} /></div>
+        <div className={`${styles.account} ${page === "brands" || page === "admin" ? styles.brandHallAccount : ""}`}>
+          {operationsWorkspace ? <>
+            {isAdmin && <button className={styles.adminShortcut} onClick={() => navigate("admin")}>관리자</button>}
+            <AuthPanel onChange={handleAuthChange} onOpen={() => setAuthOpen(true)} />
+          </> : <button type="button" className={styles.somaLogin} onClick={() => setAuthOpen(true)}
+            aria-haspopup="dialog">{member ? "SOMA 계정 관리" : "SOMA 로그인"}</button>}
+        </div>
       </div>
     </header>
 
     <main className={styles.main} id="main-content" tabIndex={-1}>
+      {member && <ShoppingStatus shopping={shopping} />}
+      {notice && <div className={styles.accountNotice} role={notice.role}>
+        <span>{notice.text}</span>
+        <button type="button" onClick={() => notify(null)}>닫기</button>
+      </div>}
       {page === "products" && purchasedProductError && <p className={styles.error} role="alert">내 구매 상품을 불러오지 못했습니다. 앱을 다시 활성화하면 재시도합니다.</p>}
       {page === "products" && publicPriceError && <p className={styles.error} role="alert">{publicPriceError} 앱을 다시 활성화하면 재시도합니다.</p>}
       {page === "home" && <><CarePlaces compact onOpen={() => navigate("care-places")} onRequireAuth={() => setAuthOpen(true)} authRevision={authRevision} /><ObservationHome groups={publicProductGroups} receiptCount={receipts.length} cart={{ count: cartGroups.length, quantity: cartQuantityTotal }} onProducts={() => openProducts()} onRestaurants={() => navigate("restaurants")} onMarkets={() => navigate("markets")} onCart={() => navigate("cart")} onTrend={setTrendGroup} /></>}
@@ -315,15 +355,20 @@ export default function Home() {
       {page === "restaurants" && <RestaurantBrowser selectedRestaurant={selectedRestaurant} selectedRestaurantMenuId={selectedRestaurantMenuId} onSelectRestaurant={(restaurantId) => navigate("restaurants", { selectedRestaurant: restaurantId, replace: restaurantId === null })} onClearMenuIdentity={() => navigate("restaurants", { replace: true })} />}
       {page === "products" && <ProductBrowser groups={productGroups} query={query} setQuery={setQuery} category={category} setCategory={setCategory} martType={martType} setMartType={setMartType} selectedStore={selectedStore} setSelectedStore={setSelectedStore} sort={sort} setSort={setSort} authRevision={authRevision} selectedStoreProductId={selectedStoreProductId} selectedCatalogProductId={selectedCatalogProductId} onClearIdentity={() => navigate("products", { replace: true })} onAdd={openCartModal} onTrend={setTrendGroup} onOpenStore={(store) => navigate("markets", { selectedMarket: store })} onOpenOrderCapture={() => navigate("order-capture")} onOpenInformationInbox={() => navigate("information-inbox")} />}
       {page === "order-capture" && <OrderCapturePage authRevision={authRevision} onBack={() => navigate("products")} onRequireAuth={() => setAuthOpen(true)} />}
-      {page === "information-inbox" && <InformationInboxPage key={authRevision} authRevision={authRevision} onRequireAuth={() => setAuthOpen(true)} />}
+      {page === "information-inbox" && <InformationInboxPage key={authRevision} authRevision={authRevision} nonce={member?.nonce} onRequireAuth={() => setAuthOpen(true)} />}
       {page === "brands" && <BrandHall selectedBrandId={selectedBrandId} onSelect={(id) => navigate("brands", { selectedBrandId: id })} />}
       {page === "markets" && <MarketBrowser receipts={receipts} observations={observationListings} selectedStore={selectedMarket} selectedStoreId={selectedStoreId} onSelectStore={(store) => navigate("markets", { selectedMarket: store, replace: true })} onSelectStoreId={() => navigate("markets", { replace: true })} onOpenTrend={setTrendGroup} />}
-      {page === "cart" && <CartPage products={cartProducts} lines={lines} onQuantityChange={updateCartQuantity} onRemove={removeCart} onClear={clearCart} onBrowse={() => navigate("products")} />}
+      {page === "cart" && !shopping.loading && <>
+        <CartPage products={catalog} lines={lines} onQuantityChange={shopping.setQuantity}
+          onRemove={id => shopping.setQuantity(id, 0)} onClear={shopping.clear} onBrowse={() => navigate("products")}
+          blocked={shopping.blocked} account={!!member} />
+        {member && <FavoriteList shopping={shopping} add={openCartModal} />}
+      </>}
       {adminPageActive && <AdminPage candidates={officialCandidates} approvalCandidates={approvalCandidates} receipts={receipts} />}
-      {["products", "markets", "restaurants"].includes(page) && <IdentityConnectionsPanel />}
+      {operationsWorkspace && ["products", "markets", "restaurants"].includes(page) && <IdentityConnectionsPanel />}
     </main>
 
-    <footer className={styles.footer}><strong>PriceTrace.</strong><span>출처가 있는 가격, 근거가 있는 비교.</span><a href="https://www.figma.com/community/file/1166831539721848736" target="_blank" rel="noreferrer">Icons by 480 Design · CC BY 4.0</a></footer>
+    <footer className={styles.footer}><strong>{operationsWorkspace ? "PriceTrace." : "PRIC."}</strong><span>출처가 있는 가격, 근거가 있는 비교.</span><a href="https://www.figma.com/community/file/1166831539721848736" target="_blank" rel="noreferrer">Icons by 480 Design · CC BY 4.0</a></footer>
     {page !== "cart" && <FloatingCartButton quantity={cartQuantityTotal} onOpen={() => navigate("cart")} />}
     <nav className={`${styles.mobileNav} ${styles.brandHallMobileNav}`} aria-label="모바일 주요 메뉴">
       <button className={page === "home" ? styles.mobileNavActive : ""} aria-current={page === "home" ? "page" : undefined} onClick={() => navigate("home")}><Icon name="home" size={22} />홈</button>
@@ -334,11 +379,15 @@ export default function Home() {
       <button className={page === "markets" ? styles.mobileNavActive : ""} aria-current={page === "markets" ? "page" : undefined} onClick={() => navigate("markets")}><Icon name="store" size={22} />판매처 기록</button>
     </nav>
 
-    {authOpen && <AuthPanel onChange={handleAuthChange} modal onClose={() => setAuthOpen(false)} />}
+    {authOpen && (operationsWorkspace
+      ? <AuthPanel onChange={handleAuthChange} modal onClose={() => setAuthOpen(false)} />
+      : <AccountDialog member={member} close={() => setAuthOpen(false)} notify={notify}>
+          <AccountShopping shopping={shopping} openCart={() => { setAuthOpen(false); navigate("cart"); }} />
+        </AccountDialog>)}
     {trendGroup && <PriceTrendModal group={trendGroup} onClose={() => setTrendGroup(null)} onOpenStore={(store) => { setTrendGroup(null); navigate("markets", { selectedMarket: store }); }} />}
-    {cartProductToAdd && <CartQuantityModal product={cartProductToAdd} value={cartQuantity} error={cartQuantityError} onChange={(value) => { setCartQuantity(value); setCartQuantityError(""); }} onClose={() => setCartProductToAdd(null)} onConfirm={confirmAddToCart} />}
+    {cartProductToAdd && <CartQuantityModal account={!!member} blocked={shopping.blocked} saving={shopping.busy} product={cartProductToAdd} value={cartQuantity} error={cartQuantityError} onChange={(value) => { setCartQuantity(value); setCartQuantityError(""); }} onClose={() => setCartProductToAdd(null)} onConfirm={confirmAddToCart} />}
     {cartNotice && <CartNoticeModal productName={cartNotice.productName} quantity={cartNotice.quantity} onClose={() => setCartNotice(null)} onGoCart={() => { setCartNotice(null); navigate("cart"); }} />}
-  </div>;
+  </div></ShoppingContext.Provider>;
 }
 
 function FloatingCartButton({ quantity, onOpen }: { quantity: number; onOpen: () => void }) {
